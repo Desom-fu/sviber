@@ -3,6 +3,7 @@
 // the NW.js Node ABI; development natives stay on the host Node.
 
 import { existsSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export const RUNTIME_NATIVE_PACKAGES = Object.freeze(["gl", "canvas"]);
@@ -69,6 +70,19 @@ export function packagedApplicationPrefix(outputDirectory, nodeName = "node") {
 		.relative(String(outputDirectory || ""), packagedApplicationDirectory(outputDirectory, nodeName))
 		.split(path.sep)
 		.join("/");
+}
+
+// Chromium writes native diagnostics directly to stderr, before JS can handle a drop.
+export async function installLinuxLauncher(outputDirectory) {
+	const executable = path.join(outputDirectory, "sviber");
+	const filter = await readFile(new URL("../packaging/linux/nw-stderr.sh", import.meta.url), "utf8");
+	const launcher = `#!/usr/bin/env bash
+self=$(readlink -f -- "$0") || exit 1
+${filter}
+exec "$self-bin" "$@"
+`;
+	await rename(executable, `${executable}-bin`);
+	await writeFile(executable, launcher, { mode: 0o755 });
 }
 
 export function mcpLauncherScript(outputDirectory, { platform, nodeName }) {

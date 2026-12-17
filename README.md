@@ -27,6 +27,8 @@ Open <http://127.0.0.1:4173/sviber/>. Do not open `index.html` directly because 
 
 ## Build the desktop app
 
+On Linux, run `npm run start:linux` after `npm ci` to launch the desktop editor from source. This command and the Linux launchers filter Chromium’s X11 file-transfer cache notices and a DevTools warning about removed nodes. Running NW.js directly shows the unfiltered diagnostics.
+
 ```powershell
 cd sviber
 npm ci

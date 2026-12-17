@@ -350,31 +350,19 @@ export class StageViewCore {
 		this.backgroundPadded.width = width + padding * 2;
 		this.backgroundPadded.height = height + padding * 2;
 		const padded = this.backgroundPadded.getContext("2d", { alpha: false });
+		const right = padding + width;
+		const bottom = padding + height;
 		padded.drawImage(this.backgroundSource, padding, padding);
 		padded.drawImage(this.backgroundSource, 0, 0, 1, height, 0, padding, padding, height);
-		padded.drawImage(this.backgroundSource, width - 1, 0, 1, height, padding + width, padding, padding, height);
+		padded.drawImage(this.backgroundSource, width - 1, 0, 1, height, right, padding, padding, height);
 		padded.drawImage(this.backgroundSource, 0, 0, width, 1, padding, 0, width, padding);
-		padded.drawImage(this.backgroundSource, 0, height - 1, width, 1, padding, padding + height, width, padding);
-		padded.fillStyle = source
-			.getImageData(0, 0, 1, 1)
-			.data.slice(0, 3)
-			.reduce((value, channel) => `${value}${channel.toString(16).padStart(2, "0")}`, "#");
-		padded.fillRect(0, 0, padding, padding);
-		padded.fillStyle = source
-			.getImageData(width - 1, 0, 1, 1)
-			.data.slice(0, 3)
-			.reduce((value, channel) => `${value}${channel.toString(16).padStart(2, "0")}`, "#");
-		padded.fillRect(padding + width, 0, padding, padding);
-		padded.fillStyle = source
-			.getImageData(0, height - 1, 1, 1)
-			.data.slice(0, 3)
-			.reduce((value, channel) => `${value}${channel.toString(16).padStart(2, "0")}`, "#");
-		padded.fillRect(0, padding + height, padding, padding);
-		padded.fillStyle = source
-			.getImageData(width - 1, height - 1, 1, 1)
-			.data.slice(0, 3)
-			.reduce((value, channel) => `${value}${channel.toString(16).padStart(2, "0")}`, "#");
-		padded.fillRect(padding + width, padding + height, padding, padding);
+		padded.drawImage(this.backgroundSource, 0, height - 1, width, 1, padding, bottom, width, padding);
+		// Stretch each corner pixel without blending its neighbours or reading it back to JS.
+		padded.imageSmoothingEnabled = false;
+		padded.drawImage(this.backgroundSource, 0, 0, 1, 1, 0, 0, padding, padding);
+		padded.drawImage(this.backgroundSource, width - 1, 0, 1, 1, right, 0, padding, padding);
+		padded.drawImage(this.backgroundSource, 0, height - 1, 1, 1, 0, bottom, padding, padding);
+		padded.drawImage(this.backgroundSource, width - 1, height - 1, 1, 1, right, bottom, padding, padding);
 
 		const context = this.backgroundCache.getContext("2d", { alpha: false });
 		context.save();

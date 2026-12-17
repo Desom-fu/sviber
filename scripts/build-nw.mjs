@@ -15,6 +15,7 @@ import { bundleMacroSandbox } from "./macro-sandbox-bundle.cjs";
 import { builderApplicationOptions, PACKAGED_WINDOW_ICON } from "./nw-build-config.mjs";
 import {
 	FFMPEG_LIBRARY_PATTERN,
+	installLinuxLauncher,
 	mcpLauncherScript,
 	nativeRebuildSpec,
 	shouldIncludePackagedFile,
@@ -616,6 +617,9 @@ async function runBuilder() {
 			app: builderApplicationOptions(TARGET_PLATFORM, sourcePackage),
 		});
 		await copyDistributionAssociationMetadata();
+		if (TARGET_PLATFORM === "linux") {
+			await installLinuxLauncher(outputDirectory);
+		}
 	} finally {
 		process.chdir(previousDirectory);
 	}

@@ -34,6 +34,7 @@
   },
   "scripts": {
     "start": "http-server .. -p 4173 -c-1",
+    "start:linux": "bash -c 'source packaging/linux/nw-stderr.sh; exec nw . \"$@\"' --",
     "build:macro-sandbox": "node scripts/macro-sandbox-bundle.cjs",
     "lint": "eslint . --max-warnings 0",
     "build": "node scripts/build-nw.mjs",

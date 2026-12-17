@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { StageViewCore } from "../js/render/stage-core.js";
 
 import {
 	canvas2dContextAttributes,
@@ -38,6 +39,32 @@ test("canvasBufferSize scales CSS pixels by clamped dpr", () => {
 
 test("canvas2dContextAttributes disables desynchronized presentation", () => {
 	assert.deepEqual(canvas2dContextAttributes(), { alpha: false, desynchronized: false });
+});
+
+test("stage blur padding copies all four corner pixels without canvas readback", () => {
+	const corners = [];
+	const stage = Object.create(StageViewCore.prototype);
+	stage.backgroundSource = { getContext: () => ({ fillRect() {} }) };
+	stage.backgroundCache = { getContext: () => ({ save() {}, drawImage() {}, restore() {} }) };
+	stage.backgroundPadded = {
+		getContext: () => ({
+			drawImage(source, x, y, width, height, ...destination) {
+				if (width === 1 && height === 1) {
+					assert.equal(source, stage.backgroundSource);
+					assert.equal(this.imageSmoothingEnabled, false);
+					corners.push([x, y, ...destination]);
+				}
+			},
+		}),
+	};
+	stage._prepareBackground(8, 6);
+	const pad = (stage.backgroundPadded.width - 8) / 2;
+	assert.deepEqual(corners, [
+		[0, 0, 0, 0, pad, pad],
+		[7, 0, pad + 8, 0, pad, pad],
+		[0, 5, 0, pad + 6, pad, pad],
+		[7, 5, pad + 8, pad + 6, pad, pad],
+	]);
 });
 
 test("createResizeCoalescer collapses many schedules into one animation-frame flush", () => {

@@ -5,7 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { installLinuxLauncher } from "../scripts/nw-runtime-natives.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CHECK_PATTERN = /Check failed: base_url_value->IsString()/;
@@ -64,6 +65,30 @@ function discardUserDataDir(directory) {
 		// Best effort only: a leftover temporary directory must never fail the launch check.
 	}
 }
+
+test("Linux launcher filters only known X11 and DevTools messages", { skip: process.platform !== "linux" }, async t => {
+	const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sviber linux-"));
+	t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+	const executable = path.join(directory, "sviber");
+	fs.writeFileSync(executable, '#!/bin/sh\nprintf "%s\\n" "$@"\ncat >&2\nexit 17\n', { mode: 0o755 });
+	await installLinuxLauncher(directory);
+	const prefix = "[2017954:2017954:1216/230841.587051:ERROR:ui/gfx/x/atom_cache.cc:236]";
+	const files = `${prefix} Add application/vnd.portal.files to kAtomsToCache`;
+	const other = `${prefix} Add application/other to kAtomsToCache`;
+	const fatal = files.replace(":ERROR:", ":FATAL:");
+	const devtools = '[2085363:2085363:1216/234351.381392:ERROR:CONSOLE:14] ' +
+		'"parentId or nodeId could not be resolved to a node", source: devtools://devtools/bundled/core/sdk/sdk.js (14)';
+	const appError = devtools.replace("devtools://devtools/bundled/core/sdk/sdk.js", "file:///sviber/js/app.js");
+	const otherDevToolsError = devtools.replace("parentId or nodeId", "attribute");
+	const retained = [other, fatal, appError, otherDevToolsError, "save failed"];
+	const result = spawnSync(executable, ["a b.json", "--help"], {
+		encoding: "utf8",
+		input: [files, devtools, files.replace(".files", ".filetransfer"), ...retained].join("\n"),
+	});
+	assert.equal(result.status, 17);
+	assert.equal(result.stdout, "a b.json\n--help\n");
+	assert.equal(result.stderr, retained.join("\n"));
+});
 
 test("nw --headless . starts without the base_url CHECK", async t => {
 	const binary = findNwBinary();

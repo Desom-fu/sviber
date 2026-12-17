@@ -27,6 +27,8 @@ npm start
 
 ## 构建桌面版
 
+在 Linux 上，执行 `npm ci` 后可用 `npm run start:linux` 从源码启动桌面版。此命令和 Linux 启动器会过滤 Chromium 的 X11 文件传输缓存提示和 DevTools 关于已移除节点的警告。直接运行 NW.js 可查看完整的诊断信息。
+
 ```powershell
 cd sviber
 npm ci

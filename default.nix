@@ -3,6 +3,7 @@
   stdenv,
   nodejs,
   nwjs,
+  gnused,
   fetchurl,
   npmHooks,
   importNpmLock,
@@ -64,7 +65,10 @@ stdenv.mkDerivation {
     mkdir -p $out/bin
     mkdir -p $out/share/sviber
     cp build/sviber-${package.version}.nw $out/share/sviber/
+    substitute packaging/linux/nw-stderr.sh $out/share/sviber/nw-stderr.sh \
+      --replace-fail "sed -uE" "${lib.getExe gnused} -uE"
     makeWrapper ${lib.getExe nwjs} $out/bin/sviber \
+      --run "source $out/share/sviber/nw-stderr.sh" \
       --add-flags $out/share/sviber/sviber-${package.version}.nw
 
     mkdir -p $out/share/applications $out/share/mime/packages
