@@ -8,11 +8,11 @@ The web version is an installable PWA and caches its application shell and trans
 offline startup.</p>				<!---->
 <h2 id="en-start">Start Here</h2>				<!---->
 <h3 id="en-files">Projects, charts, and files</h3>				<!---->
-<p>In the NW.js desktop app, <b>File &gt; New project...</b> and <b>Open project folder...</b> <!---->
+<p>In the NW.js desktop app, <b>File &gt; New project...</b> and <b>Open project...</b> <!---->
 manage a folder containing <code>project.sviber</code> and one editable JSON file per chart. <!---->
-A folder containing legacy <code>sviber-project.json</code> is also accepted; <!---->
-<code>project.sviber</code> takes priority when both exist, <!---->
-and the legacy file is migrated on save. The manifest contains ordered <code>charts</code> <!---->
+To open a project, select <code>project.sviber</code> or the legacy <code>sviber-project.json</code> file. <!---->
+If both exist, <code>project.sviber</code> takes priority. Saving a legacy project migrates its manifest. <!---->
+The manifest contains ordered <code>charts</code> <!---->
 entries (<code>id</code> and <code>file</code>), <code>activeChart</code>, and <code>macros</code>; <!---->
 each chart keeps its own music and image reference. Only the current chart can be unsaved; <!---->
 project-level changes (chart list, active chart, macros) write immediately. <!---->
@@ -42,9 +42,9 @@ and warns that unsaved changes will be discarded. <b>Save</b> <!---->
 writes the current editable chart; <!---->
 saving a new chart in a project also writes <code>project.sviber</code>. <b>Save as...</b> <!---->
 chooses a new file and does not involve projects. <b>Save project</b> <!---->
-is grayed out with no project; with a known project path it is the same as <b>Save</b>; <!---->
-otherwise choose a directory that may contain other files but must not already contain <!---->
-<code>project.sviber</code>. <b>Export level...</b> <!---->
+is available when editing a project. On the first save, choose a folder and keep the filename <!---->
+<code>project.sviber</code>. The folder may contain other files, but no existing <code>project.sviber</code>. <!---->
+Later saves reuse the folder. <b>Export level...</b> <!---->
 packages all project charts and their referenced assets, <!---->
 or only the standalone chart and current media, <!---->
 includes README and other display text files from the project folder, <!---->
@@ -449,9 +449,9 @@ ask whether to add it.</td><!---->
 <td>—</td><!---->
 <td>Add an inherited-media chart to a project, or create a standalone chart.</td><!---->
 </tr><!---->
-<tr><td>Open project folder...</td><!---->
+<tr><td>Open project...</td><!---->
 <td>Ctrl+Shift+O</td><!---->
-<td>Load a desktop project manifest and all charts.</td><!---->
+<td>Select <code>project.sviber</code> or <code>sviber-project.json</code> to open all charts.</td><!---->
 </tr><!---->
 <tr><td>Open...</td><!---->
 <td>Ctrl+O</td><!---->
@@ -499,9 +499,8 @@ Saving a new chart in a project also writes <code>project.sviber</code>.</td><!-
 </tr><!---->
 <tr><td>Save project</td><!---->
 <td>—</td><!---->
-<td>Grayed out with no project. With a known project path, same as Save; <!---->
-otherwise choose a directory that may contain other files but must not already contain <!---->
-<code>project.sviber</code>.</td><!---->
+<td>Save all charts and assets. For a new project, keep the filename <code>project.sviber</code> <!---->
+and choose a folder that does not already contain that file.</td><!---->
 </tr><!---->
 <tr><td>Export level...</td><!---->
 <td>Ctrl+Shift+S</td><!---->

@@ -35,7 +35,7 @@ import {
 	download,
 	fileFromBytes,
 	nwModules,
-	pickNwDirectoryPath,
+	pickNwOpenPath,
 	pickNwSavePath,
 	writeHandle,
 	writeLocalFile,
@@ -311,13 +311,25 @@ export class FileManager {
 		return fileFromBytes(bytes, modules.path.basename(resolved), type, resolved);
 	}
 
-	async chooseProjectDirectory() {
+	// NW.js folder selection can abort Chromium before change fires (nwjs/nw.js#8393).
+	// Pick the manifest instead and keep the folder as the project target.
+	async chooseProjectDirectory({ save = false } = {}) {
 		const modules = nwModules();
-		if (modules) {
-			const pathname = await pickNwDirectoryPath();
-			return pathname ? { type: "nw", path: modules.path.resolve(pathname) } : null;
+		if (!modules) {
+			throw new Error("Project folders are available only in the desktop app.");
 		}
-		throw new Error("Project folders are available only in the desktop app.");
+		const pathname = await (save ? pickNwSavePath(PROJECT_FILENAME, ".sviber") : pickNwOpenPath(".sviber,.json"));
+		if (!pathname || !modules.path.isAbsolute(pathname)) {
+			return null;
+		}
+		if (save && modules.path.basename(pathname) !== PROJECT_FILENAME) {
+			throw new Error(`Save the project as ${PROJECT_FILENAME}.`);
+		}
+		const directory = this.projectManifestDirectory(pathname);
+		if (!directory) {
+			throw new Error("Select a Sviber project manifest.");
+		}
+		return { type: "nw", path: directory };
 	}
 
 	// The project folder the editor is currently pointed at, as a descriptor the functions in
@@ -419,7 +431,7 @@ export class FileManager {
 		let directory = !options.saveAs && this.currentProjectDirectory();
 		const existingDirectory = Boolean(directory);
 		directory ||= projectDirectoryFromOptions(options);
-		directory ||= await this.chooseProjectDirectory();
+		directory ||= await this.chooseProjectDirectory({ save: true });
 		if (!directory) {
 			return null;
 		}

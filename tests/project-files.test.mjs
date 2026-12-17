@@ -84,6 +84,63 @@ test("NW.js saves an opened chart back to its known path and resolves relative a
 	}
 });
 
+test("NW.js picks a manifest file for first save and open, then reuses the project folder", async t => {
+	const directory = await mkdtemp(path.join(os.tmpdir(), "sviber-picker-"));
+	const previousWindow = globalThis.window;
+	const previousDocument = globalThis.document;
+	t.after(async () => {
+		restoreGlobal("window", previousWindow);
+		restoreGlobal("document", previousDocument);
+		await rm(directory, { recursive: true, force: true });
+	});
+	let selection;
+	let dialog;
+	globalThis.window = Object.assign(new EventTarget(), { clearTimeout });
+	globalThis.document = {
+		body: { append() {} },
+		createElement() {
+			return Object.assign(new EventTarget(), {
+				setAttribute(name, value) {
+					assert.notEqual(name, "nwdirectory");
+					this[name] = value;
+				},
+				click() {
+					dialog = this;
+					this.files = selection ? [{ path: path.join(directory, selection) }] : [];
+					this.dispatchEvent(new Event(selection ? "change" : "cancel"));
+				},
+				remove() {},
+			});
+		},
+	};
+	await withNwRequire(async () => {
+		const manager = new FileManager();
+		const project = { charts: [{ id: "one", file: "one.json", model: ChartModel.createDefault() }] };
+		assert.equal(await manager.saveProject(project), null);
+		assert.equal(await manager.openProject(), null);
+		selection = "different.sviber";
+		await assert.rejects(manager.saveProject(project), /project\.sviber/);
+		assert.deepEqual(await readdir(directory), []);
+		assert.equal(manager.currentProjectDirectory(), null);
+
+		selection = PROJECT_FILENAME;
+		assert.equal((await manager.saveProject(project)).location, directory);
+		assert.equal(dialog.nwsaveas, PROJECT_FILENAME);
+		dialog = null;
+		assert.equal((await manager.saveProject(project)).location, directory);
+		assert.equal(dialog, null);
+		const opened = await new FileManager().openProject();
+		assert.equal(opened.charts[0].file, "one.json");
+		assert.equal(dialog.nwsaveas, undefined);
+		assert.equal(dialog.accept, ".sviber,.json");
+		selection = "one.json";
+		await assert.rejects(manager.openProject(), /project manifest/);
+		selection = null;
+		assert.equal(await manager.saveProject(project, { saveAs: true }), null);
+		assert.equal(manager.projectPath, directory);
+	});
+});
+
 test("chart export does not enforce external JSON Schema required fields", () => {
 	const model = ChartModel.createDefault({
 		metadata: {

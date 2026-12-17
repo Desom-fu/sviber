@@ -1,8 +1,8 @@
 // Getting bytes out to whichever host sviber is running on.
 //
 // sviber runs both as an NW.js desktop app and as a plain web page, and the two have entirely
-// different ways of naming and writing a file: NW.js exposes Node's `fs` plus `nwsaveas` and
-// `nwdirectory` file inputs, while the browser has the File System Access API and, failing
+// different ways of naming and writing a file: NW.js exposes Node's `fs` plus `nwsaveas`
+// file inputs, while the browser has the File System Access API and, failing
 // that, an anchor download. This module hides that difference behind a handful of functions;
 // callers only ask `nwModules()` whether the desktop path is available.
 //
@@ -52,7 +52,7 @@ export async function writeLocalFile(filesystem, pathname, blob) {
 	await filesystem.promises.writeFile(pathname, bytes);
 }
 
-// NW.js has no save dialog API, only a file input carrying `nwsaveas`/`nwdirectory`. Such an
+// NW.js has no save dialog API, only a file input carrying `nwsaveas`. Such an
 // input reports its result either through `change` or, when the dialog is dismissed in a way
 // that fires no event, through the window regaining focus, so both are watched. Chromium
 // reports a sandboxed `C:\fakepath\...` value when it refuses to disclose the real path,
@@ -138,10 +138,6 @@ export function pickNwOpenPath(accept) {
 			input.accept = accept;
 		}
 	});
-}
-
-export function pickNwDirectoryPath() {
-	return pickNwPath(input => input.setAttribute("nwdirectory", ""));
 }
 
 // Wraps raw bytes read from disk as a File, tagging it with the path it came from so the

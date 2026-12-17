@@ -533,6 +533,12 @@ export function localizedErrorMessage(error) {
 	if (/already contains (?:project\.sviber|sviber-project\.json)/i.test(message)) {
 		return i18n.t("error.projectManifestExists");
 	}
+	if (/^Save the project as project\.sviber/i.test(message)) {
+		return i18n.t("error.projectManifestSaveName");
+	}
+	if (/^Select a Sviber project manifest/i.test(message)) {
+		return i18n.t("error.projectManifestOpenName");
+	}
 	const missingProjectChart = message.match(/^Project chart file missing: (.+)$/);
 	if (missingProjectChart) {
 		return i18n.t("error.projectChartMissing", { file: missingProjectChart[1] });
