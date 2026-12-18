@@ -1,7 +1,45 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { scrollEventsInBox, scrollPanTarget } from "../js/render/scroll-view.js";
+import { ScrollView, scrollEventsInBox, scrollPanTarget } from "../js/render/scroll-view.js";
+import { ChartModel } from "../js/core/chart-model.js";
+
+test("zoomed-out scroll view draws beat lines through the last row below the playhead", async t => {
+	const ys = [];
+	const context = {
+		save() {},
+		restore() {},
+		setTransform() {},
+		fillRect() {},
+		beginPath() {},
+		stroke() {},
+		fillText() {},
+		moveTo() {},
+		lineTo(x, y) {
+			if (this.strokeStyle !== "#ffe331") {
+				ys.push(y);
+			}
+		},
+	};
+	const canvas = { getContext: () => context, addEventListener() {} };
+	globalThis.document = { createElement: () => canvas, addEventListener() {} };
+	globalThis.ResizeObserver = class { observe() {} };
+	t.after(() => {
+		delete globalThis.document;
+		delete globalThis.ResizeObserver;
+	});
+	const host = { clientWidth: 200, clientHeight: 400, append() {} };
+	const view = new ScrollView(host, { getTimelineWidth: () => 400 });
+	await view.surface.ready;
+	view.setState(ChartModel.createDefault({
+		timing: { initialBpm: 120 },
+		editor: { currentTime: 20, timeSnapped: false, visibleRangeBeginning: 0, visibleRangeEnd: 40, subdivision: 1 },
+	}));
+	// 10 pixels per second, one beat every 5 pixels, playhead at y = 300.
+	for (let y = 0.5; y < 400; y += 5) {
+		assert.ok(ys.includes(y), `missing beat at y = ${y}`);
+	}
+});
 
 test("Scroll view places current time exactly one quarter of its height from the bottom", async () => {
 	const scrollSource = await readFile(new URL("../js/render/scroll-view.js", import.meta.url), "utf8");

@@ -24,6 +24,17 @@ function recordingContext() {
 	};
 }
 
+test("hexagon pattern icon has horizontal top and bottom edges like the stage", () => {
+	const context = recordingContext();
+	const points = [];
+	context.moveTo = context.lineTo = (x, y) => points.push([x, y]);
+	drawTimelineEventIcon(context, { type: "hexagon" }, 0, 0, "#ffffff", 10);
+	assert.equal(points.length, 6);
+	assert.deepEqual(points[0], [10, 0]);
+	assert.ok(Math.abs(points[1][1] - points[2][1]) < 1e-10);
+	assert.ok(Math.abs(points[4][1] - points[5][1]) < 1e-10);
+});
+
 test("timeline bgNote icons draw their text inside the hexagon", () => {
 	const context = recordingContext();
 	drawTimelineEventIcon(context, { type: "bgNote", text: "墨点" }, 20, 30, "#ffffff");

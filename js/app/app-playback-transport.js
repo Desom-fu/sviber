@@ -72,8 +72,8 @@ function armPlayFollowOffset(app, editor, time, center) {
 	}
 }
 
-// Slides the visible range so the playhead keeps its armed offset. Hitting a chart bound
-// disables following for the rest of the playback run.
+// Only stop following at the bound in the direction of travel. Clamping the
+// starting edge after a seek still leaves room to scroll as playback advances.
 function applyPlayFollowOffset(app, editor, time, span) {
 	const follow = app.playFollowOffset;
 	if (!follow || typeof follow !== "object") {
@@ -84,7 +84,7 @@ function applyPlayFollowOffset(app, editor, time, span) {
 	const beginning = Math.max(bounds[0], Math.min(bounds[1] - span, requested));
 	editor.visibleRangeBeginning = beginning;
 	editor.visibleRangeEnd = beginning + span;
-	if (Math.abs(beginning - requested) > 1e-8) {
+	if ((requested - beginning) * follow.direction > 1e-8) {
 		app.playFollowOffset = false;
 	}
 }
@@ -132,8 +132,9 @@ function bindPlaybackStart(app) {
 		app.playbackScheduleInvalidated = false;
 		app._rebuildRenderIndex();
 		app._syncAudioLoop();
-		// Play wraps the audio clock to 0 when the previous run ended at the duration,
-		// while the editor playhead may still sit at the end. Schedule from the clock.
+		// Arming resets the clock to the seek position. Sample it afterwards so time
+		// spent rebuilding the index cannot shift the follow offset or the first hit.
+		app.audio.armPlaybackSource();
 		const time = Number(app.audio.currentTime);
 		const editor = app.model.editor;
 		bringVisibleRangeToPlayhead(app, time);
@@ -149,7 +150,6 @@ function bindPlaybackStart(app) {
 		app.playbackOrigin.scheduleStartTime = time;
 		clearScheduledSounds(app);
 		excludeHitsBeforePlaybackOrigin(app, time);
-		app.audio.armPlaybackSource();
 		app._scheduleHits(time, 0);
 		app._syncCheckedCommands();
 		app._refreshDifficultyUi();

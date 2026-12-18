@@ -196,10 +196,11 @@ function drawPatternIcon(context, type, x, y, radius, color) {
 		}
 	} else {
 		const sides = type === "pentagon" ? 5 : type === "hexagram" ? 3 : 6;
+		const startAngle = type === "hexagon" ? 0 : -Math.PI / 2;
 		for (let layer = 0; layer < (type === "hexagram" ? 2 : 1); layer += 1) {
 			context.beginPath();
 			for (let index = 0; index < sides; index += 1) {
-				const angle = -Math.PI / 2 + (index * Math.PI * 2) / sides + layer * Math.PI;
+				const angle = startAngle + (index * Math.PI * 2) / sides + layer * Math.PI;
 				const px = Math.cos(angle) * radius;
 				const py = Math.sin(angle) * radius;
 				if (!index) {

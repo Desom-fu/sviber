@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { SviberAppCore } from "../js/app/app-core.js";
+import { withEventEditing } from "../js/app/app-event-editing.js";
+import { withHistoryCommands } from "../js/app/app-history-commands.js";
+import { AudioPlayer } from "../js/audio/player.js";
+import { ChartModel } from "../js/core/chart-model.js";
 
 function bindAudioListeners(app) {
 	const listeners = new Map();
@@ -189,6 +193,61 @@ test("play arms follow anchored to the strict chart bound when the range starts 
 	assert.deepEqual(app.playFollowOffset, { direction: 1, value: 2 });
 	assert.equal(app.lastPlaybackTime, 2);
 	assert.equal(app.playbackOrigin.time, 2);
+
+	// A correction towards the start must not disable forward follow.
+	app.audio.playing = true;
+	listeners.get("timeupdate")({ detail: 1.999 });
+	assert.equal(app.model.editor.visibleRangeBeginning, 0);
+	listeners.get("timeupdate")({ detail: 2.5 });
+	assert.equal(app.model.editor.visibleRangeBeginning, 0.5);
+	listeners.get("timeupdate")({ detail: 119 });
+	assert.equal(app.model.editor.visibleRangeEnd, 120);
+	assert.equal(app.playFollowOffset, false);
+});
+
+test("Home then a late waveform click follows playback even when the audio clock advances during setup", async t => {
+	const App = withHistoryCommands(withEventEditing(SviberAppCore));
+	const app = Object.create(App.prototype);
+	const clock = { currentTime: 20 };
+	const frames = [];
+	const previous = globalThis.requestAnimationFrame;
+	globalThis.requestAnimationFrame = callback => frames.push(callback);
+	t.after(() => {
+		if (previous) {
+			globalThis.requestAnimationFrame = previous;
+		} else {
+			delete globalThis.requestAnimationFrame;
+		}
+	});
+	app.model = ChartModel.createDefault({
+		timing: { offset: 0.99, initialBpm: 120 },
+		editor: { subdivision: 4, visibleRangeBeginning: 5, visibleRangeEnd: 9, lockVisibleRange: false },
+	});
+	app.audio = new AudioPlayer();
+	app.audio.context = clock;
+	app.timeline = { requestRender() {} };
+	app.stage = { cancelScheduledHits() {} };
+	app.scheduledHitIds = new Set();
+	app.scheduledHoldReleaseIds = new Set();
+	app.scheduledMetronomeBeats = new Set();
+	app._rebuildRenderIndex = () => {
+		clock.currentTime += 0.03;
+		app.renderIndex = { maximumTime: 60, hitRecords: [], bgNoteHitRecords: [], holdReleaseRecords: [] };
+	};
+	app._refreshLightweight = app.refreshInteractionPreview = app._scheduleHits = () => {};
+	app._syncCheckedCommands = app._refreshDifficultyUi = app.refreshPlaybackFrame = () => {};
+	app._bindAudio();
+	app.seekStart();
+	const editor = app.model.editor;
+	assert.ok(editor.visibleRangeBeginning < 0);
+	app.seekWaveform(3, true);
+	const start = app.currentSeconds();
+	await app.togglePlayback();
+	clock.currentTime += 0.5;
+	frames.shift()();
+	assert.ok(Math.abs(editor.visibleRangeBeginning - 0.5) < 1e-8);
+	assert.ok(Math.abs(editor.visibleRangeEnd - 4.5) < 1e-8);
+	assert.equal(app.playbackOrigin.scheduleStartTime, start);
 });
 
 test("replaying after a natural end jumps the visible range like Home", () => {

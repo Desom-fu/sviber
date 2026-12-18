@@ -172,12 +172,10 @@ export class ScrollView {
 		const timeScale = Math.max(0.1, timelineWidth / visibleSpan);
 		const current = this.#currentSeconds();
 		const baseline = height * 0.75;
-		const timeSpan = height / timeScale;
 		return {
 			xScale,
 			timeScale,
 			baseline,
-			timeSpan,
 			toScreen: (x, time) => ({
 				x: (Number(x) + SUNNIESNOW_PLAYFIELD_WIDTH / 2) * xScale,
 				y: baseline - (Number(time) - current) * timeScale,
@@ -273,13 +271,13 @@ export class ScrollView {
 	}
 
 	#drawBeatLines(context, width, height, mapping) {
-		const current = this.#currentSeconds();
-		const first = this.timing.secondsToBeatNumber(current - mapping.timeSpan * 0.2);
-		const last = this.timing.secondsToBeatNumber(current + mapping.timeSpan * 1.1);
+		const [beginning, ending] = this.#visibleTimeRange(mapping, height, 2);
+		const first = this.timing.secondsToBeatNumber(beginning);
+		const last = this.timing.secondsToBeatNumber(ending);
 		const subdivision = Math.max(1, Math.floor(projectState(this.state).editor.subdivision || 2));
 		const lines = this.timing.beatLinesBetween(
-			Rational.fromNumber(Math.min(first, last) - 1 / subdivision),
-			Rational.fromNumber(Math.max(first, last) + 1 / subdivision),
+			Rational.fromNumber(first - 1 / subdivision),
+			Rational.fromNumber(last + 1 / subdivision),
 			subdivision,
 		);
 		const lineGroups = new Map();
