@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { collectRenderEmoji } from "../js/app/render-emoji.js";
-import { runWithRecordEmoji } from "../js/app/render-emoji-worker.js";
+import { runWithRecordText } from "../js/app/render-emoji-worker.js";
+import { CanvasTextGenerator, CanvasTextMetrics } from "@pixi/node";
+import { createCanvas } from "canvas";
 
 const options = { width: 1920, height: 1080 };
 const flower = "\u{1f338}";
@@ -42,10 +44,22 @@ test("plain lyrics and digits do not request emoji assets", () => {
 	assert.deepEqual([...sizes], []);
 });
 
-test("Skia-backed Record integration stays callable without emoji entries", async () => {
-	let called = false;
-	await runWithRecordEmoji({}, [], "", async () => {
-		called = true;
+test("mixed cover labels share one baseline and preserve Latin kerning without emoji", async () => {
+	const actual = createCanvas(620, 90).getContext("2d");
+	const expected = createCanvas(620, 90).getContext("2d");
+	actual.font = expected.font = '44px "Noto Sans Math", "Noto Sans CJK TC", sans-serif';
+	const runs = ["黒うさ", "P feat.", "初音ミク"];
+	let x = 0;
+	for (const part of runs) {
+		expected.fillText(part, x, 55);
+		x += expected.measureText(part).width;
+	}
+	await runWithRecordText({}, { kind: "cover", emoji: [] }, () => {
+		const text = runs.join("");
+		const width = CanvasTextMetrics._measureText(text, 0, actual);
+		assert.ok(width >= x, `the artist label must fit its ${x}px advance`);
+		CanvasTextGenerator._drawLetterSpacing(text, { letterSpacing: 0 }, { context: actual }, 0, 55, false);
 	});
-	assert.equal(called, true);
+	const pixels = context => Buffer.from(context.getImageData(0, 0, 620, 90).data.buffer);
+	assert.ok(pixels(actual).equals(pixels(expected)), "the fallback must not raise P feat. above the baseline");
 });

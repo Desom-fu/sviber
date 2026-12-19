@@ -56,7 +56,7 @@ test("render commands are grayed out outside NW.js and without music", () => {
 	globalThis.nw = undefined;
 });
 
-test("render dialogs do not use video paths for covers in a project", async t => {
+test("render dialogs restore the cover crop and keep video and cover paths separate", async t => {
 	const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 	const nw = globalThis.nw;
 	t.after(() => {
@@ -76,10 +76,11 @@ test("render dialogs do not use video paths for covers in a project", async t =>
 	const app = makeRenderApp();
 	app.files.projectPath = "D:/charts/song";
 	app.files.chartFilename = "Hard.json";
-	let output;
+	let output, crop;
 	app.dialogs = {
 		form: async ({ values }) => {
 			output = values.output;
+			crop = values.coverTheme;
 			return null;
 		},
 	};
@@ -89,9 +90,10 @@ test("render dialogs do not use video paths for covers in a project", async t =>
 	cover = { output: "D:/charts/song/Hard.mkv" };
 	await app.showRenderCoverDialog();
 	assert.equal(output, "D:/charts/song/Hard.png");
-	cover = { output: "D:/covers/previous.PNG" };
+	cover = { output: "D:/covers/previous.PNG", coverTheme: { x: 0.25, y: -0.5, width: 0.75, contained: true } };
 	await app.showRenderCoverDialog();
 	assert.equal(output, cover.output);
+	assert.deepEqual(crop, cover.coverTheme);
 	await app.showRenderVideoDialog();
 	assert.equal(output, video.output);
 });

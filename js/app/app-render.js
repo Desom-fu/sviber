@@ -101,8 +101,7 @@ async function showRenderDialog(app, kind) {
 				fps: remembered?.fps ?? "60",
 				resultsDuration: remembered?.resultsDuration ?? "1",
 				waitForMusic: remembered?.waitForMusic ?? true,
-				coverTheme: null,
-				coverThemeState: remembered?.coverTheme ?? null,
+				coverTheme: remembered.coverTheme ?? null,
 			},
 			fields: formFields(app, kind, bundledFfmpeg, suggested),
 		});

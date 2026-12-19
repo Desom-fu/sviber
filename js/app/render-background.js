@@ -1,5 +1,5 @@
 // The recorder's stock background makes transparent pixels opaque before compositing.
-// Install this only in a sviber render worker, leaving normal gameplay and CLI defaults alone.
+// Use the editor's matte for desktop renders and CLI covers, leaving gameplay alone.
 import * as PIXI from "@pixi/node";
 
 export function installRenderBackground(Sunniesnow, { kind, hasImage, fill }) {
@@ -19,7 +19,8 @@ export function installRenderBackground(Sunniesnow, { kind, hasImage, fill }) {
 			image.scale.set(Math.max(width / texture.width, height / texture.height));
 			image.tint = Math.round(255 * brightness) * 0x010101;
 			if (!canvas && blur > 0) {
-				filter = new PIXI.BlurFilter({ strength: blur, quality: 4, repeatEdgePixels: true });
+				filter = new PIXI.BlurFilter({ strength: blur, quality: 4 });
+				filter.repeatEdgePixels = true;
 				image.filters = [filter];
 			}
 			backdrop.addChild(image);

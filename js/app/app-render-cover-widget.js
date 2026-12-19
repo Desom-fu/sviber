@@ -68,6 +68,7 @@ export function createCoverThemeWidget({
 		x: initial?.x ?? 0,
 		y: initial?.y ?? 0,
 		width: initial?.width ?? 1,
+		defaultWidth: 1,
 	};
 	const theme = { pixi: null, app: null, overlay: null, texture: null };
 	const source = imageSource || resolveCoverThemeImageSource(app);
@@ -135,7 +136,7 @@ export function createCoverThemeWidget({
 		readState: () => ({
 			x: state.x,
 			y: state.y,
-			width: state.width,
+			width: !state.x && !state.y && state.width === state.defaultWidth ? null : state.width,
 			contained: containedInput.checked,
 		}),
 	};
@@ -164,7 +165,7 @@ export function coverThemeDiamond(screen, state) {
 // also caps the zoom (a 16:9 canvas caps width at 1.125).
 export function clampCoverThemeContained(state, screenWidth, screenHeight) {
 	const maxWidth = (2 * Math.min(screenWidth, screenHeight)) / screenWidth;
-	state.width = clampRatio(state.width, 0.2, maxWidth);
+	state.width = clampRatio(state.width, Math.min(0.2, state.defaultWidth ?? 1), maxWidth);
 	const radius = ((DIAMOND_HALF_WIDTH * state.width) / 2) * screenWidth;
 	const xMin = (radius - screenWidth / 2) / (screenWidth * 0.25);
 	const xMax = (screenWidth / 2 - radius) / (screenWidth * 0.25);
@@ -189,12 +190,10 @@ export function coverThemeSelection(app, texture, state) {
 		return { x: null, y: null, width: null };
 	}
 	const diamond = coverThemeDiamond(app.screen, state);
-	const scale = Math.min(app.screen.width / texture.width, app.screen.height / texture.height);
-	const offsetX = (app.screen.width - texture.width * scale) / 2;
-	const offsetY = (app.screen.height - texture.height * scale) / 2;
+	const { scale, x, y } = coverThemeSpriteLayout(app.screen, texture);
 	return {
-		x: (diamond.centerX - offsetX) / scale,
-		y: (diamond.centerY - offsetY) / scale,
+		x: (diamond.centerX - x) / scale,
+		y: (diamond.centerY - y) / scale,
 		width: (diamond.radius * 2) / scale,
 	};
 }
@@ -230,7 +229,9 @@ async function bootCoverThemeApp({
 	canvasHost.append(canvas);
 	applyContainment();
 	layout();
-	await loadCoverThemeImage(theme, source, app, pixi, layout);
+	await loadCoverThemeImage(theme, source, app, pixi, state);
+	applyContainment();
+	layout();
 	attachCoverThemeDragHandlers(theme.app, state, layout, applyContainment);
 }
 
@@ -281,12 +282,14 @@ export function coverThemeSpriteLayout(screen, texture) {
 	const scale = Math.min(screen.width / width, screen.height / height);
 	return {
 		scale,
+		// Sunniesnow uses the shorter texture side as the centered diamond's diameter.
+		defaultWidth: Math.min(width, height) * scale / (screen.width * DIAMOND_HALF_WIDTH),
 		x: (screen.width - width * scale) / 2,
 		y: (screen.height - height * scale) / 2,
 	};
 }
 
-async function loadCoverThemeImage(theme, source, app, pixi, layout) {
+async function loadCoverThemeImage(theme, source, app, pixi, state) {
 	let url = source.url;
 	if (!url && app?.files?.fileForAsset && app.model?.image) {
 		try {
@@ -308,13 +311,17 @@ async function loadCoverThemeImage(theme, source, app, pixi, layout) {
 		theme.texture = texture;
 		const sprite = new pixi.Sprite(texture);
 		const placed = coverThemeSpriteLayout(theme.app.screen, texture);
+		state.defaultWidth = placed.defaultWidth;
+		// Previous releases persisted a centered width of 1 even without user input.
+		if (!state.x && !state.y && state.width === 1) {
+			state.width = placed.defaultWidth;
+		}
 		sprite.scale.set(placed.scale);
 		sprite.position.set(placed.x, placed.y);
 		theme.app.stage.addChildAt(sprite, 0);
 	} catch (error) {
 		console.warn("Unable to load the cover theme image", error);
 	}
-	layout();
 }
 
 async function textureFromImageUrl(pixi, imageUrl) {
@@ -367,7 +374,8 @@ function createContainmentCheckbox(documentRef, initial) {
 function attachCoverThemeWheel(canvasHost, state, layout, applyContainment) {
 	canvasHost.addEventListener("wheel", event => {
 		event.preventDefault();
-		state.width = clampRatio(state.width * (event.deltaY > 0 ? 0.92 : 1.08), 0.2, 2);
+		const minimum = Math.min(0.2, state.defaultWidth);
+		state.width = clampRatio(state.width * (event.deltaY > 0 ? 0.92 : 1.08), minimum, 2);
 		applyContainment?.();
 		layout();
 	});

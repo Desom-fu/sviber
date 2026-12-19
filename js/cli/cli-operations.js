@@ -25,6 +25,7 @@ import {
 } from "../app/render-encoder.js";
 import { removeRenderWorkDirectory } from "../app/render-output.js";
 import { collectRenderEmoji } from "../app/render-emoji.js";
+import { DEFAULT_RENDER_FILL } from "../core/render-defaults.js";
 import {
 	bundledFfmpegCandidate,
 	defaultAvatarCandidate,
@@ -266,11 +267,16 @@ function applyCliRenderOptions(options, args, isVideo, io) {
 	return options;
 }
 
-async function runRecordWithEmoji({ runner, record, chart, isVideo, options }) {
-	const { runWithRecordEmoji } = await import("../app/render-emoji-worker.js");
+async function runRecord({ runner, record, chart, isVideo, options }) {
+	const { runWithRecordText } = await import("../app/render-emoji-worker.js");
 	const settings = { ...runner.DEFAULT_SETTINGS, ...options };
-	const emoji = [...collectRenderEmoji(chart.model, isVideo ? "video" : "cover", settings)];
-	await runWithRecordEmoji(record, emoji, settings.assetsDir, () => runner.run(options));
+	const kind = isVideo ? "video" : "cover";
+	if (!isVideo) {
+		const { installRenderBackground } = await import("../app/render-background.js");
+		installRenderBackground(record, { kind, hasImage: options.background !== "none", fill: DEFAULT_RENDER_FILL });
+	}
+	const emoji = [...collectRenderEmoji(chart.model, kind, settings)];
+	await runWithRecordText(record, { kind, emoji, assetsDir: settings.assetsDir }, () => runner.run(options));
 }
 
 // v25: renders a video or a cover image with sunniesnow-record. The level file is built
@@ -336,7 +342,7 @@ async function runRender(io, args, input) {
 	const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "sviber-render-"));
 	options.tempDir = tempDir;
 	try {
-		await runRecordWithEmoji({ runner, record: SunniesnowRecord, chart, isVideo, options });
+		await runRecord({ runner, record: SunniesnowRecord, chart, isVideo, options });
 	} finally {
 		await removeRenderWorkDirectory(fs, tempDir);
 	}

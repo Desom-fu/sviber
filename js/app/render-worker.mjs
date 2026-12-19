@@ -228,7 +228,8 @@ async function runRequestedRender() {
 		installAtomicVideoOutput(SunniesnowRecord.Record, fs, { pid: process.pid });
 	}
 	// CoverGen.run takes no progress callback; only the video renderer reports progress.
-	const { runWithRecordEmoji } = await import("./render-emoji-worker.js");
+	const { runWithRecordText } = await import("./render-emoji-worker.js");
 	const progress = request.kind === "video" ? value => send({ progress: value }) : undefined;
-	await runWithRecordEmoji(Sunniesnow, request.emoji, options.assetsDir, () => runner.run(options, progress));
+	const text = { kind: request.kind, emoji: request.emoji, assetsDir: options.assetsDir };
+	await runWithRecordText(Sunniesnow, text, () => runner.run(options, progress));
 }

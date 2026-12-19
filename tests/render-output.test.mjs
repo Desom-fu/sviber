@@ -77,6 +77,18 @@ test("cover theme diamond matches the game's rounded 4-gon", () => {
 	);
 });
 
+test("the default cover crop spans the short side of the source, including letterboxed images", () => {
+	const screen = { width: 480, height: 270 };
+	for (const [width, height] of [[1280, 835], [800, 1200], [2560, 1080], [500, 500]]) {
+		const texture = { width, height };
+		const layout = coverThemeSpriteLayout(screen, texture);
+		const crop = coverThemeSelection({ screen }, texture, { x: 0, y: 0, width: layout.defaultWidth });
+		assert.ok(Math.abs(crop.width - Math.min(width, height)) < 1e-6);
+		assert.ok(Math.abs(crop.x - width / 2) < 1e-6);
+		assert.ok(Math.abs(crop.y - height / 2) < 1e-6);
+	}
+});
+
 test("cover theme image uses the stage blob URL instead of the chart filename", () => {
 	assert.equal(isDisplayableImageUrl("cover.png"), false);
 	assert.equal(isDisplayableImageUrl("blob:nodedata:abc"), true);

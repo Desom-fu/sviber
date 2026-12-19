@@ -102,22 +102,31 @@ function imageLoader(kit, fonts) {
 	};
 }
 
-function splitRuns(text, glyphs, segmenter) {
-	if (!/\p{Emoji_Presentation}|\p{Extended_Pictographic}|\u20e3/u.test(text)) {
+// Pango raises Latin text when Noto Sans Math and its CJK fallback share a layout.
+// Give each script run the same alphabetic baseline, without breaking graphemes or kerning.
+const cjk = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}\p{Script_Extensions=Bopomofo}\uff01-\uff60]/u;
+
+function splitRuns(text, glyphs, segmenter, cover) {
+	const mixed = cover && cjk.test(text) && /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\d]/u.test(text);
+	const hasEmoji = glyphs && /\p{Emoji_Presentation}|\p{Extended_Pictographic}|\u20e3/u.test(text);
+	if (!mixed && !hasEmoji) {
 		return null;
 	}
 	const runs = [];
 	let from = 0;
+	let previousCjk;
 	for (const { index, segment } of segmenter.segment(text)) {
-		const glyph = glyphs.get(segment);
-		if (!glyph) {
-			continue;
-		}
-		if (from < index) {
+		const glyph = glyphs?.get(segment);
+		const isCjk = mixed && cjk.test(segment);
+		if (from < index && (glyph || isCjk !== previousCjk)) {
 			runs.push(text.slice(from, index));
+			from = index;
 		}
-		runs.push(glyph);
-		from = index + segment.length;
+		if (glyph) {
+			runs.push(glyph);
+			from = index + segment.length;
+		}
+		previousCjk = isCjk;
 	}
 	if (!runs.length) {
 		return null;
@@ -130,53 +139,61 @@ function splitRuns(text, glyphs, segmenter) {
 
 // Keep Pixi's normal layout, line boxes, anchors and animation. Its measurement and draw
 // passes must use the same advance for a substituted cluster, including mixed lyrics.
-function installEmojiRuns(game, glyphs, imageFor) {
+function installTextRuns(game, cover, glyphs, imageFor) {
 	const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+	const runsFor = text => splitRuns(text, glyphs, segmenter, cover);
 	const measure = CanvasTextMetrics._measureText;
+	const advance = cover ? CanvasTextMetrics._measureTextAdvance : measure;
 	const draw = CanvasTextGenerator._drawLetterSpacing;
 	CanvasTextMetrics._measureText = function (text, spacing, context) {
-		const runs = splitRuns(text, glyphs, segmenter);
+		const runs = runsFor(text);
 		if (!runs) {
 			return measure.call(this, text, spacing, context);
 		}
-		const size = Number.parseFloat(context.font.match(/[\d.]+px/)[0]);
+		const size = glyphs ? Number.parseFloat(context.font.match(/[\d.]+px/)[0]) : 0;
 		let width = 0;
-		for (const run of runs) {
-			width += typeof run === "string" ? measure.call(this, run, spacing, context) : run.advance * size;
+		for (let index = 0; index < runs.length; index++) {
+			const run = runs[index];
+			// Only the final run needs room for right-side ink beyond the pen advance.
+			const metric = index === runs.length - 1 ? measure : advance;
+			width += typeof run === "string" ? metric.call(this, run, spacing, context) : run.advance * size;
 		}
 		return width;
 	};
 	CanvasTextGenerator._drawLetterSpacing = function (text, style, surface, x, y, stroke, wordSpacing) {
-		const runs = splitRuns(text, glyphs, segmenter);
+		const runs = runsFor(text);
 		if (!runs) {
 			return draw.call(this, text, style, surface, x, y, stroke, wordSpacing);
 		}
 		const { context } = surface;
-		const { ascent, descent } = CanvasTextMetrics.measureFont(context.font);
-		for (const run of runs) {
+		for (let index = 0; index < runs.length; index++) {
+			const run = runs[index];
 			if (typeof run === "string") {
 				draw.call(this, run, style, surface, x, y, stroke, wordSpacing);
-				x += measure.call(CanvasTextMetrics, run, style.letterSpacing, context);
+				if (index < runs.length - 1) {
+					x += advance.call(CanvasTextMetrics, run, style.letterSpacing, context);
+				}
 				continue;
 			}
-			const advance = run.advance * style.fontSize;
+			const step = run.advance * style.fontSize;
 			if (!stroke) {
+				const { ascent, descent } = CanvasTextMetrics.measureFont(context.font);
 				const image = imageFor(run);
-				const scale = Math.min(advance / image.width, (ascent + descent) / image.height);
+				const scale = Math.min(step / image.width, (ascent + descent) / image.height);
 				const width = image.width * scale;
 				const height = image.height * scale;
-				context.drawImage(image, x + (advance - width) / 2, y + (descent - ascent - height) / 2, width, height);
+				context.drawImage(image, x + (step - width) / 2, y + (descent - ascent - height) / 2, width, height);
 			}
-			x += advance;
+			x += step;
 		}
 	};
 	const originals = new Map();
-	for (const type of [game.UiTap, game.UiFlick, game.UiHold, game.UiBgNote]) {
+	for (const type of cover ? [] : [game.UiTap, game.UiFlick, game.UiHold, game.UiBgNote]) {
 		const create = type.prototype.createText;
 		originals.set(type, create);
 		type.prototype.createText = function () {
 			const label = create.call(this);
-			if (splitRuns(label.text, glyphs, segmenter)) {
+			if (runsFor(label.text)) {
 				label.resolution = type === game.UiBgNote ? 1.5 : 3;
 			}
 			return label;
@@ -191,20 +208,25 @@ function installEmojiRuns(game, glyphs, imageFor) {
 	};
 }
 
-export async function runWithRecordEmoji(game, entries, directory, render) {
-	if (!entries?.length) {
+export async function runWithRecordText(game, { kind, emoji, assetsDir }, render) {
+	const cover = kind === "cover";
+	if (!cover && !emoji?.length) {
 		return render();
 	}
-	const { default: init } = await import("canvaskit-wasm");
-	const kit = await init();
-	const fonts = kit.TypefaceFontProvider.Make();
-	let restore;
+	let fonts, restore;
 	try {
-		const glyphs = shapeGlyphs(kit, fonts, entries, directory);
-		restore = installEmojiRuns(game, glyphs, imageLoader(kit, fonts));
+		if (emoji?.length) {
+			const { default: init } = await import("canvaskit-wasm");
+			const kit = await init();
+			fonts = kit.TypefaceFontProvider.Make();
+			const glyphs = shapeGlyphs(kit, fonts, emoji, assetsDir);
+			restore = installTextRuns(game, cover, glyphs, imageLoader(kit, fonts));
+		} else {
+			restore = installTextRuns(game, cover);
+		}
 		return await render();
 	} finally {
 		restore?.();
-		fonts.delete();
+		fonts?.delete();
 	}
 }
