@@ -16,7 +16,8 @@ import { PixiCanvasSurface } from "./pixi-surface.js";
 import { ChartRenderIndex } from "./chart-index.js";
 import { installTraitMembers } from "../core/mixin.js";
 import { StagePatternsTrait } from "./stage-patterns.js";
-import { prepareStageEmoji } from "./stage-text.js";
+import { prepareStageEmoji, updateStageEmoji } from "./stage-text.js";
+import { eventIconRadius } from "./timeline-helpers.js";
 import { StageSnappeesTrait } from "./stage-snappees.js";
 import { flattenEvents } from "../core/grouping.js";
 import {
@@ -378,6 +379,22 @@ export class StageViewCore {
 		this.backgroundDirty = false;
 	}
 
+	_updateEmojiWindow(scale, now, showBackground) {
+		const index = this.renderIndex;
+		const previous = this.emojiWindow;
+		const resolution = this.surface.resolution;
+		if (
+			previous?.index === index && previous.revision === index.contentRevision &&
+			previous.scale === scale && previous.resolution === resolution &&
+			previous.showBackground === showBackground &&
+			Math.abs(previous.time - now) < 0.25
+		) {
+			return;
+		}
+		this.emojiWindow = { index, revision: index.contentRevision, scale, resolution, showBackground, time: now };
+		updateStageEmoji(index, scale, now, showBackground, eventIconRadius(this.state.preferences));
+	}
+
 	_draw(context, width, height) {
 		const project = projectState(this.state);
 		const mapping = this._mapping(width, height);
@@ -390,6 +407,7 @@ export class StageViewCore {
 			this._drawCurveDraft(context, mapping);
 			return;
 		}
+		this._updateEmojiWindow(mapping.scale, now, project.editor?.showBgEventsInMainField !== false);
 		this.hitRegions = [];
 		this.visibleEvents = [];
 		const scene = draft ? this._ensureStaticLayer(width, height) : context;

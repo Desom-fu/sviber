@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_VERSION = "sviber-v0190200";
+const CACHE_VERSION = "sviber-v0190300";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const APP_SHELL = [
@@ -207,6 +207,8 @@ const APP_SHELL = [
 	"./js/render/chart-index-tip-guides.js",
 	"./js/render/chart-index.js",
 	"./js/render/double-tap-index.js",
+	"./js/render/emoji-cache.js",
+	"./js/render/emoji-raster.js",
 	"./js/render/flick-angle.js",
 	"./js/render/interval-index.js",
 	"./js/render/note-painting.js",

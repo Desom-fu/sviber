@@ -3,6 +3,8 @@ import test from "node:test";
 
 import { createSunniesnowHitSamples, sunniesnowHitSample } from "../js/audio/player.js";
 import { drawNoteText } from "../js/render/note-painting.js";
+import { EmojiCache } from "../js/render/emoji-cache.js";
+import { drawTimelineEventIcon } from "../js/render/timeline-helpers.js";
 import {
 	StageView,
 	SUNNIESNOW_AUTOPLAY_GRADIENT,
@@ -192,6 +194,128 @@ test("opening a chart prepares the first emoji at each stage size before the fir
 	}
 	assert.equal(rasterized.length, 3);
 	assert.deepEqual(draws.map(draw => draw.bitmap.text), [text, text, text]);
+});
+
+test("dense distinct emoji on sustained notes remain resident across frames", t => {
+	const { context, draws, rasterized } = recordStageText(t);
+	const events = Array.from({ length: 96 }, (_, index) => ({
+		type: "bgNote",
+		text: String.fromCodePoint(index < 64 ? 0x1f600 + index : 0x1f400 + index - 64),
+	}));
+	for (const phase of ["fadingIn", "holding", "fadingOut"]) {
+		for (const event of events) {
+			drawNoteText(context, event, 40, { phase, progress: 0.25 }, false);
+		}
+		assert.deepEqual(draws.slice(-96).map(draw => draw.bitmap.text), events.map(event => event.text));
+	}
+	assert.deepEqual(rasterized, events.map(event => event.text));
+});
+
+test("lookahead protects visible glyphs, discards cold bitmaps and respects the byte budget", () => {
+	const cache = new EmojiCache(4 * (16 ** 2 + 2 * 8 ** 2));
+	const closed = [];
+	function add(key, side) {
+		const request = { key, side, pixels: side / 2, systemEmoji: key !== "lyric" };
+		cache.put(request, { width: side, height: side, close: () => closed.push(key) });
+		return request;
+	}
+	const visible = add("visible", 16);
+	add("loop", 8);
+	add("old", 8);
+	cache.get("loop");
+	cache.plan([visible, { key: "next", side: 8 }, { key: "later", side: 16 }]);
+	assert.deepEqual([...cache.window.keys()], ["visible", "next"]);
+	add("next", 8);
+	assert.deepEqual(closed, ["old"]);
+	add("lyric", 8);
+	assert.deepEqual(closed, ["old", "loop"]);
+	assert.equal(cache.bytes, cache.byteLimit);
+	cache.invalidateFonts();
+	assert.deepEqual(closed, ["old", "loop", "lyric"]);
+	assert.equal(cache.bytes, 4 * (16 ** 2 + 8 ** 2));
+});
+
+test("timeline and scroll icons share complete emoji clusters without truncating the skin tone", t => {
+	const { context, draws, rasterized } = recordStageText(t);
+	context.beginPath = context.moveTo = context.lineTo = context.closePath = context.fill = () => {};
+	const text = "\u{1F44D}\u{1F3FD}";
+	const event = { type: "bgNote", text };
+	drawTimelineEventIcon(context, event, 10, 20, "#fff");
+	drawTimelineEventIcon(context, event, 30, 40, "#aaa");
+	assert.deepEqual(rasterized, [text]);
+	assert.equal(draws[0].bitmap, draws[1].bitmap);
+	assert.equal(draws[1].rect[0] - draws[0].rect[0], 20);
+});
+
+test("a seek discards a late worker result instead of replacing the displayed emoji", async t => {
+	const { prefetchEmoji } = await import("../js/render/emoji-raster.js?seek-test");
+	let worker;
+	const originals = { Worker: globalThis.Worker, OffscreenCanvas: globalThis.OffscreenCanvas };
+	t.after(() => {
+		for (const [name, original] of Object.entries(originals)) {
+			if (original === undefined) {
+				delete globalThis[name];
+			} else {
+				globalThis[name] = original;
+			}
+		}
+	});
+	globalThis.OffscreenCanvas = class {};
+	globalThis.Worker = class {
+		constructor() {
+			worker = this;
+		}
+
+		postMessage(request) {
+			this.sent = request.key;
+		}
+	};
+	const cache = new EmojiCache(1024);
+	function seek(key) {
+		const request = { key, pixels: 8, side: 16, systemEmoji: true };
+		cache.plan([request]);
+		prefetchEmoji([{ cache, request }]);
+	}
+	seek("a");
+	seek("b");
+	seek("c");
+	let closed = false;
+	worker.onmessage({ data: { close: () => (closed = true) } });
+	assert.equal(closed, true);
+	assert.equal(worker.sent, "c");
+	const visible = { width: 16, height: 16 };
+	cache.put(cache.window.get("c"), visible);
+	worker.onmessage({ data: { close() {} } });
+	assert.equal(cache.get("c").bitmap, visible);
+	assert.equal(cache.bytes, 1024);
+});
+
+test("idle fallback renders the latest window even without a worker", async t => {
+	const { prefetchEmoji } = await import("../js/render/emoji-raster.js?idle-test");
+	const { rasterized } = recordStageText(t);
+	const cache = new EmojiCache(4096);
+	const jobs = [];
+	const oldIdle = globalThis.requestIdleCallback;
+	globalThis.requestIdleCallback = callback => jobs.push(callback);
+	t.after(() => {
+		if (oldIdle === undefined) {
+			delete globalThis.requestIdleCallback;
+		} else {
+			globalThis.requestIdleCallback = oldIdle;
+		}
+	});
+	for (const text of ["a", "b"]) {
+		const request = {
+			text, key: text, pixels: 12, side: 24, family: "sans-serif", width: 1.5, systemEmoji: true,
+		};
+		cache.plan([request]);
+		prefetchEmoji([{ cache, request }]);
+	}
+	while (jobs.length) {
+		jobs.shift()();
+	}
+	assert.deepEqual(rasterized, ["b"]);
+	assert.equal(cache.get("b").bitmap.text, "b");
 });
 
 test("pausing cancels only future hit effects while active effects finish", () => {

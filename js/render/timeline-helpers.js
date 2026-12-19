@@ -1,5 +1,6 @@
 import { TimingMap } from "../core/timing.js";
 import { HUD_FONT_FAMILY } from "./stage-hud.js";
+import { drawIconEmoji } from "./stage-text.js";
 
 const TIMELINE_NOTE_TYPES = new Set(["tap", "hold", "flick"]);
 
@@ -254,6 +255,22 @@ export function tipPointMarkerRadius(preferences) {
 	return BASE_TIP_POINT_MARKER_RADIUS * eventIconScale(preferences);
 }
 
+function drawIconText(context, event, scale, x, y) {
+	if (!event.text) {
+		return;
+	}
+	const size = Math.max(6, 8 * scale);
+	const text = String(event.text);
+	if (drawIconEmoji(context, text, size, x, y)) {
+		return;
+	}
+	context.fillStyle = "#111417";
+	context.font = `bold ${size}px ${HUD_FONT_FAMILY}`;
+	context.textAlign = "center";
+	context.textBaseline = "middle";
+	context.fillText(text.slice(0, 3), x, y);
+}
+
 export function drawTimelineEventIcon(context, event, x, y, color, radius = 8) {
 	const scale = radius / 8;
 	context.save();
@@ -292,13 +309,7 @@ export function drawTimelineEventIcon(context, event, x, y, color, radius = 8) {
 		}
 		context.closePath();
 		context.fill();
-		if (event.text) {
-			context.fillStyle = "#111417";
-			context.font = `bold ${Math.max(6, 8 * scale)}px ${HUD_FONT_FAMILY}`;
-			context.textAlign = "center";
-			context.textBaseline = "middle";
-			context.fillText(String(event.text).slice(0, 3), x, y);
-		}
+		drawIconText(context, event, scale, x, y);
 	} else if (event.type === "drag") {
 		context.beginPath();
 		context.arc(x, y, radius * 0.75, 0, Math.PI * 2);
@@ -310,13 +321,7 @@ export function drawTimelineEventIcon(context, event, x, y, color, radius = 8) {
 		context.beginPath();
 		context.arc(x, y, radius, 0, Math.PI * 2);
 		context.fill();
-		if (event.text) {
-			context.fillStyle = "#111417";
-			context.font = `bold ${Math.max(6, 8 * scale)}px ${HUD_FONT_FAMILY}`;
-			context.textAlign = "center";
-			context.textBaseline = "middle";
-			context.fillText(String(event.text).slice(0, 3), x, y);
-		}
+		drawIconText(context, event, scale, x, y);
 	}
 	context.restore();
 }
