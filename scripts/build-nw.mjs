@@ -426,6 +426,12 @@ async function copyProductionDependencies(applicationDirectory) {
 				if (PACKAGE_ONLY && !shouldIncludePackagedFile(entry, { runtimeFree: true })) {
 					return false;
 				}
+				if (packageName === "canvaskit-wasm") {
+					const file = relative.split(path.sep).join("/");
+					return [
+						"", "LICENSE", "package.json", "bin", "bin/canvaskit.js", "bin/canvaskit.wasm",
+					].includes(file);
+				}
 				if (packageName === "@ruby/4.0-wasm-wasi") {
 					const normalized = relative.split(path.sep).join("/");
 					return normalized !== "dist/ruby.debug+stdlib.wasm" && normalized !== "dist/ruby.wasm";

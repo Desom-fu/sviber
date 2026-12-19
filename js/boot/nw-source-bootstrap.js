@@ -22,6 +22,8 @@
 		const fontDestination = path.join(root, "assets", "fonts");
 		const fontNames = [
 			"LXGWWenKai-Regular.ttf",
+			"NotoColorEmoji-Regular.ttf",
+			"NotoEmoji-Variable.ttf",
 			"NotoSansMath-Regular.ttf",
 			"NotoSansCJKtc-Regular.otf",
 			"HanWangShinSuMedium.ttf",

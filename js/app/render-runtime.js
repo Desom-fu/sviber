@@ -173,6 +173,22 @@ export function installRecordFetchFallback(utils, fsPromises = fs.promises) {
 	return utils;
 }
 
+// Record looks up fonts by the URL basename. The HanWang asset ships under its family
+// name instead of wt071.ttf, so a normal big-text render otherwise fetches it again.
+export function installRecordFontAliases(assets, directory) {
+	const font = path.join(directory, "HanWangShinSuMedium.ttf");
+	if (!fs.existsSync(font)) {
+		return;
+	}
+	const loadFont = assets.loadFont;
+	assets.loadFont = function (url, family) {
+		if (family === "HanWangShinSuMedium" && path.basename(url) === "wt071.ttf") {
+			return this.loadPixiAssets(font, { parser: "node-font", downloadToFs: true });
+		}
+		return loadFont.call(this, url, family);
+	};
+}
+
 // Set the stroke once, when the recorder creates each label; Pixi scales it with the text.
 export function installRecordTextOutlines(game, kind) {
 	const profile = kind === "cover" ? game.CoverProfile : game.ResultProfile;

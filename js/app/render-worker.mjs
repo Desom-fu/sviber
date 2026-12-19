@@ -4,7 +4,7 @@
 // SharedArrayBuffer, which jsdom also needs — so the whole render chain is isolated here.
 //
 // Protocol: argv[2] is the path to a JSON request file:
-//   { kind: "video" | "cover", options: {...}, levelFile: "<path to the level archive>" }
+//   { kind: "video" | "cover", options: {...}, levelFile: "<path to the level archive>", emoji: [...] }
 // Stdout carries one JSON object per line:
 //   {"progress": {...}}                — raw sunniesnow-record progress event
 //   {"log": "..."}                     — game log line (warnings, errors, loader text)
@@ -24,6 +24,7 @@ import {
 	bundledFfmpegCandidate,
 	defaultAvatarCandidate,
 	installRecordFetchFallback,
+	installRecordFontAliases,
 	installRecordTextOutlines,
 	prepareAvatarOptions,
 	resolveFfmpegForRecord,
@@ -166,6 +167,7 @@ async function runRequestedRender() {
 	// the chart exists. Resolve them to local files, and point video at the bundled
 	// FFmpeg executable instead of the bare name "ffmpeg".
 	installRecordFetchFallback(Sunniesnow.Utils, fs.promises);
+	installRecordFontAliases(Sunniesnow.Assets, request.options.assetsDir);
 	installRecordTextOutlines(Sunniesnow, request.kind);
 	const exists = target => {
 		try {
@@ -226,5 +228,7 @@ async function runRequestedRender() {
 		installAtomicVideoOutput(SunniesnowRecord.Record, fs, { pid: process.pid });
 	}
 	// CoverGen.run takes no progress callback; only the video renderer reports progress.
-	await runner.run(options, request.kind === "video" ? progress => send({ progress }) : undefined);
+	const { runWithRecordEmoji } = await import("./render-emoji-worker.js");
+	const progress = request.kind === "video" ? value => send({ progress: value }) : undefined;
+	await runWithRecordEmoji(Sunniesnow, request.emoji, options.assetsDir, () => runner.run(options, progress));
 }

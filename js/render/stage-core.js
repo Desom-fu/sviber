@@ -135,6 +135,13 @@ export class StageViewCore {
 		};
 		document.addEventListener("keydown", this.ctrlAltListener, true);
 		document.addEventListener("keyup", this.ctrlAltListener, true);
+		// A paused preview has no clock tick to replace the fallback font and its line box.
+		this.fontsLoaded = () => {
+			this._staticLayerValid = false;
+			this.emojiWindow = null;
+			this.requestRender();
+		};
+		document.fonts?.addEventListener("loadingdone", this.fontsLoaded);
 		this.boundMove = event => this._queuePointerMove(event);
 		this.boundUp = event => {
 			try {

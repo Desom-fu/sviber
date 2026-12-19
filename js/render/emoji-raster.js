@@ -16,7 +16,7 @@ export function paintText(context, text, size, width, family, color, outline, bo
 	context.fillText(text, 0, 0);
 }
 
-export function rasterize({ side, pixels, text, width, family, color, outline, bold }) {
+export function rasterize({ side, pixels, text, width, family, color, outline, bold, fit }) {
 	let canvas;
 	if (typeof OffscreenCanvas === "function") {
 		canvas = new OffscreenCanvas(side, side);
@@ -27,7 +27,16 @@ export function rasterize({ side, pixels, text, width, family, color, outline, b
 	// Keep cold glyph rasterization off the GPU queue that presents the stage.
 	const glyph = canvas.getContext("2d", { willReadFrequently: true });
 	glyph.translate(side / 2, side / 2);
-	paintText(glyph, text, pixels, width, family, color, outline, bold);
+	if (fit !== undefined) {
+		// Already fitted by the stage using the same font metrics as the other lines.
+		glyph.font = `${pixels * fit}px ${family}`;
+		glyph.textAlign = "center";
+		glyph.textBaseline = "alphabetic";
+		glyph.fillStyle = color;
+		glyph.fillText(text, 0, 0);
+	} else {
+		paintText(glyph, text, pixels, width, family, color, outline, bold);
+	}
 	return canvas.transferToImageBitmap?.() ?? canvas;
 }
 

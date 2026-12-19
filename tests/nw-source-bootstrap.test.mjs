@@ -12,6 +12,8 @@ test("source fonts are ready before CSS when NW.js starts from another directory
 	const cache = path.join(application, "node_modules", ".cache", "sviber", "fonts");
 	const fonts = [
 		"LXGWWenKai-Regular.ttf",
+		"NotoColorEmoji-Regular.ttf",
+		"NotoEmoji-Variable.ttf",
 		"NotoSansMath-Regular.ttf",
 		"NotoSansCJKtc-Regular.otf",
 		"HanWangShinSuMedium.ttf",

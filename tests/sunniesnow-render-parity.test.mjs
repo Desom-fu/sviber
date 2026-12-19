@@ -76,12 +76,20 @@ function recordStageText(t) {
 				save() {},
 				restore() {},
 				scale() {},
-				measureText: () => ({ width: 20 }),
+				measureText(text) {
+					const size = parseFloat(this.font);
+					return {
+						width: Array.from(text).length * size,
+						actualBoundingBoxAscent: size * 0.9,
+						actualBoundingBoxDescent: size * 0.2,
+					};
+				},
 				strokeText: text => (bitmap.outline = text),
 				fillText(text) {
 					bitmap.text = text;
 					bitmap.color = this.fillStyle;
 					bitmap.font = this.font;
+					bitmap.baseline = this.textBaseline;
 					rasterized.push(text);
 				},
 			};
@@ -147,6 +155,29 @@ test("emoji hit text reuses the raster while changing stretch, alpha and lyric c
 		assert.equal(context.globalAlpha, 1);
 	}
 	assert.equal(rasterized.length, 6);
+});
+
+test("big text uses the fitted font's alphabetic baseline, including the cached line of a multiline lyric", t => {
+	const { context, draws } = recordStageText(t);
+	const stage = Object.create(StageView.prototype);
+	const lines = [];
+	context.fillText = function (text, x, y) {
+		lines.push({ text, x, y, baseline: this.textBaseline, size: parseFloat(this.font) });
+	};
+	const mapping = { scale: 4, toScreen: () => ({ x: 0, y: 0 }) };
+	stage._drawPattern(context, { type: "bigText", text: "字" }, mapping);
+	stage._drawPattern(context, { type: "bigText", text: "文字对齐" }, mapping);
+	stage._drawPattern(context, { type: "bigText", text: "文字对齐\r\n\u{1F338}" }, mapping);
+	assert.deepEqual(lines, [
+		{ text: "字", x: 0, y: 175, baseline: "alphabetic", size: 500 },
+		{ text: "文字对齐", x: 0, y: 87.5, baseline: "alphabetic", size: 250 },
+		{ text: "文字对齐", x: 0, y: -50, baseline: "alphabetic", size: 250 },
+	]);
+	const { bitmap, rect } = draws[0];
+	assert.equal(bitmap.baseline, "alphabetic");
+	assert.equal(rect[1] + rect[3] / 2, 225);
+	assert.equal(parseFloat(bitmap.font), 250);
+	assert.ok(rect[2] >= 1000, "the sprite must fit the full line, not just two scaled glyphs");
 });
 
 test("big emoji keep their own font and selection tint while scaling and fading a cached image", t => {

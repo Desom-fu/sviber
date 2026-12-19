@@ -10,6 +10,7 @@ import {
 	defaultAvatarCandidate,
 	filesystemPathForFetch,
 	installRecordFetchFallback,
+	installRecordFontAliases,
 	isDefaultAvatarName,
 	prepareAvatarOptions,
 	resolveFfmpegForRecord,
@@ -100,6 +101,20 @@ test("video rendering uses the bundled FFmpeg executable when the bare name was 
 		resolveFfmpegForRecord("ffmpeg", { bundled: "missing.exe", exists: () => false }),
 		"ffmpeg",
 	);
+});
+
+test("big text resolves the packaged HanWang filename without a network request", async t => {
+	const dir = await mkdtemp(path.join(os.tmpdir(), "sviber-fonts-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const font = path.join(dir, "HanWangShinSuMedium.ttf");
+	await writeFile(font, "local font");
+	const assets = {
+		loadFont: url => url,
+		loadPixiAssets: (file, options) => options.downloadToFs && file,
+	};
+	installRecordFontAliases(assets, dir);
+	assert.equal(assets.loadFont("https://example.com/wt071.ttf", "HanWangShinSuMedium"), font);
+	assert.equal(assets.loadFont("https://example.com/other.ttf", "Other"), "https://example.com/other.ttf");
 });
 
 test("a Windows path that reaches fetch is read from disk", async () => {

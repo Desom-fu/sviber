@@ -14,6 +14,7 @@ class StageInteractionsTrait {
 		document.removeEventListener("pointercancel", this.boundUp);
 		document.removeEventListener("keydown", this.ctrlAltListener, true);
 		document.removeEventListener("keyup", this.ctrlAltListener, true);
+		document.fonts?.removeEventListener("loadingdone", this.fontsLoaded);
 		cancelAnimationFrame(this.particleAnimationFrame);
 		cancelAnimationFrame(this.renderAnimationFrame);
 		cancelAnimationFrame(this.pointerMoveAnimationFrame);

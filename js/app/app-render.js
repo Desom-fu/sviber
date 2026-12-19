@@ -8,6 +8,7 @@ import { localizedErrorMessage } from "./app-helpers.js";
 import { pickNwOpenPath, pickNwSavePath } from "../platform/platform-host.js";
 import { createCoverThemeWidget, resolveCoverThemeImageSource } from "./app-render-cover-widget.js";
 import { defaultVideoFfmpegOutputOptions } from "./render-encoder.js";
+import { collectRenderEmoji } from "./render-emoji.js";
 import {
 	VIDEO_OUTPUT_EXTENSIONS,
 	extensionOfPath,
@@ -701,6 +702,7 @@ async function runRenderJob(app, kind, recordOptions, onProgress, session = {}) 
 	// Collect the exact archived entry names (chart JSON, music) so the worker can select
 	// them; sunniesnow-record treats unknown zip-entry values as missing files.
 	let levelEntries = { charts: [], music: null, cover: null };
+	const emoji = [...collectRenderEmoji(project.charts[0].model, kind, recordOptions)];
 	const blob = await app.files.createLevelArchive(project, {
 		compression: "STORE",
 		reportEntries: entries => {
@@ -711,8 +713,12 @@ async function runRenderJob(app, kind, recordOptions, onProgress, session = {}) 
 	try {
 		const levelPath = path.join(workDirectory, "level.ssc");
 		fs.writeFileSync(levelPath, Buffer.from(await blob.arrayBuffer()));
+		if (session.canceled) {
+			return;
+		}
 		fs.writeFileSync(path.join(workDirectory, "request.json"), JSON.stringify({
 			kind,
+			emoji,
 			levelFile: levelPath,
 			options: {
 				levelFile: "upload",

@@ -23,8 +23,11 @@ const BIG_TEXT = {
 const ICON_TEXT = { family: HUD_FONT_FAMILY, width: 3, cache: new EmojiCache(8 * 1024 * 1024) };
 const HIT = { phase: "fadingOut" };
 const LOOKAHEAD = 3;
+const bigTextLayouts = new Map();
+let bigTextMeasure;
 
 globalThis.document?.fonts?.addEventListener("loadingdone", () => {
+	bigTextLayouts.clear();
 	NOTE_TEXT.cache.invalidateFonts();
 	BIG_TEXT.cache.invalidateFonts();
 	ICON_TEXT.cache.invalidateFonts();
@@ -76,36 +79,108 @@ function pixelSize(event, size, style) {
 	return Math.min(style.maxPixels, Math.ceil(size * resolution));
 }
 
-function spriteKey(pixels, color, outline, text) {
-	return `${pixels}:${color}:${outline ? 1 : 0}:${text}`;
+function spriteKey(pixels, color, outline, event) {
+	return `${pixels}:${color}:${outline ? 1 : 0}:${event.fit ?? 1}:${event.text}`;
 }
 
-function spriteRequest(key, pixels, style, text, color, outline) {
+function spriteRequest(key, pixels, style, text, color, outline, fit) {
 	const systemEmoji = SYSTEM_EMOJI.test(text);
 	const family = systemEmoji ? "sans-serif" : style.family;
 	const width = style.width;
 	const side = Math.ceil(pixels * (width + 0.5) / 2) * 2;
-	return { key, pixels, text, color, outline, systemEmoji, family, width, side };
+	return { key, pixels, text, color, outline, systemEmoji, family, width, side, fit };
 }
 
 function emojiSprite(event, size, style, color, outline) {
 	const pixels = pixelSize(event, size, style);
-	const key = spriteKey(pixels, color, outline, event.text);
+	const key = spriteKey(pixels, color, outline, event);
 	const cache = style.cache;
 	const cached = cache.get(key);
 	if (cached) {
 		return cached;
 	}
 	// A direct seek or live edit may arrive before the worker. Never skip a visible glyph.
-	const request = cache.window.get(key) ?? spriteRequest(key, pixels, style, event.text, color, outline);
+	const request = cache.window.get(key) ?? spriteRequest(key, pixels, style, event.text, color, outline, event.fit);
 	return cache.put(request, rasterize(request));
+}
+
+// UiBigText anchors a Pixi.Text at (0.5, 0.5). Pixi fits the widest line first, then
+// centers the font's line box, not the em box used by Canvas textBaseline = "middle".
+function bigTextLayout(text, size) {
+	const key = `${size}:${text}`;
+	const cached = bigTextLayouts.get(key);
+	if (cached) {
+		return cached;
+	}
+	bigTextMeasure ??= document.createElement("canvas").getContext("2d");
+	const context = bigTextMeasure;
+	context.font = `${size}px ${BIG_TEXT.family}`;
+	const lines = text.split(/\r\n?|\n/).map(value => ({ type: "bigText", text: value }));
+	let width = 0;
+	for (const line of lines) {
+		width = Math.max(width, measureLine(context, line));
+	}
+	const fit = Math.min(1, (size * BIG_TEXT.width) / Math.max(width, 1));
+	const fontSize = size * fit;
+	context.font = `${fontSize}px ${BIG_TEXT.family}`;
+	for (const line of lines) {
+		// Fit the glyphs, not the bitmap: long lines still occupy the entire playfield width.
+		line.fit = fit;
+		if (fit !== 1) {
+			measureLine(context, line);
+		}
+	}
+	// CanvasTextMetrics.measureFont uses this fixed probe, even for emoji or CJK-only text.
+	const probe = context.measureText("|ÉqÅM");
+	const ascent = probe.actualBoundingBoxAscent ?? 0;
+	const height = ascent + (probe.actualBoundingBoxDescent ?? 0);
+	const lineHeight = height || fontSize;
+	const baseline = (height ? ascent : fontSize) - lines.length * lineHeight / 2;
+	const layout = { lines, fontSize, lineHeight, baseline };
+	if (bigTextLayouts.size >= 32) {
+		bigTextLayouts.delete(bigTextLayouts.keys().next().value);
+	}
+	bigTextLayouts.set(key, layout);
+	return layout;
+}
+
+function measureLine(context, line) {
+	const metrics = context.measureText(line.text);
+	const ink = (metrics.actualBoundingBoxLeft ?? 0) + (metrics.actualBoundingBoxRight ?? 0);
+	const width = Math.max(metrics.width, ink);
+	line.x = (metrics.width - width) / 2;
+	return width;
+}
+
+function drawBigText(context, text, size, color) {
+	const { lines, fontSize, lineHeight, baseline } = bigTextLayout(text, size);
+	context.textAlign = "center";
+	context.textBaseline = "alphabetic";
+	context.fillStyle = color;
+	context.font = `${fontSize}px ${BIG_TEXT.family}`;
+	let y = baseline;
+	for (const line of lines) {
+		if (EMOJI_TEXT.test(line.text)) {
+			// The worker does not have the chart fonts. Its bitmap origin is the alphabetic
+			// baseline; positioning stays here so font loads and zoom affect both paths alike.
+			const sprite = emojiSprite(line, size, BIG_TEXT, color, false);
+			const extent = sprite.extent * size;
+			context.drawImage(sprite.bitmap, line.x - extent, y - extent, extent * 2, extent * 2);
+		} else {
+			context.fillText(line.text, line.x, y);
+		}
+		y += lineHeight;
+	}
 }
 
 // Warm the first color-font raster of each size class on chart load, even for a distant event.
 export function prepareStageEmoji(index, scale) {
 	const pattern = index.patternRecords.find(({ event }) => event.type === "bigText" && EMOJI_TEXT.test(event.text));
 	if (pattern) {
-		emojiSprite(pattern.event, SUNNIESNOW_SKIN.noteRadius * 10 * scale, BIG_TEXT, BIG_TEXT_COLOR, false);
+		const size = SUNNIESNOW_SKIN.noteRadius * 10 * scale;
+		const layout = bigTextLayout(pattern.event.text, size);
+		const line = layout.lines.find(item => EMOJI_TEXT.test(item.text));
+		emojiSprite(line, size, BIG_TEXT, BIG_TEXT_COLOR, false);
 	}
 	const pending = new Set(["note", "bgNote"]);
 	for (const { event } of index.scrollRecords) {
@@ -124,12 +199,12 @@ export function prepareStageEmoji(index, scale) {
 
 function want(requests, distance, event, size, style, color, outline) {
 	const pixels = pixelSize(event, size, style);
-	const key = spriteKey(pixels, color, outline, event.text);
+	const key = spriteKey(pixels, color, outline, event);
 	const existing = requests.get(key);
 	if (existing) {
 		existing.distance = Math.min(distance, existing.distance);
 	} else {
-		const request = spriteRequest(key, pixels, style, event.text, color, outline);
+		const request = spriteRequest(key, pixels, style, event.text, color, outline, event.fit);
 		request.distance = distance;
 		requests.set(key, request);
 	}
@@ -199,7 +274,13 @@ function planPatterns(index, scale, now, showBackground) {
 		const color = event.selected ? selectionTintFor(event) : BIG_TEXT_COLOR;
 		const until = Math.min(end + fade, (records[i + 1]?.start ?? Infinity) - fade);
 		const distance = Math.max(0, start - fade - now, now - until);
-		want(requests, distance, event, SUNNIESNOW_SKIN.noteRadius * 10 * scale, BIG_TEXT, color, false);
+		const size = SUNNIESNOW_SKIN.noteRadius * 10 * scale;
+		const layout = bigTextLayout(event.text, size);
+		for (const line of layout.lines) {
+			if (EMOJI_TEXT.test(line.text)) {
+				want(requests, distance, line, size, BIG_TEXT, color, false);
+			}
+		}
 	}
 	return requests;
 }
@@ -264,12 +345,15 @@ export function drawStageText(context, event, size, color = BIG_TEXT_COLOR, outl
 	if (!text) {
 		return;
 	}
-	const style = event.type === "bigText" ? BIG_TEXT : NOTE_TEXT;
-	if (!EMOJI_TEXT.test(text)) {
-		paintText(context, text, size, style.width, style.family, color, outline);
+	if (event.type === "bigText") {
+		drawBigText(context, text, size, color);
 		return;
 	}
-	const sprite = emojiSprite(event, size, style, color, outline);
+	if (!EMOJI_TEXT.test(text)) {
+		paintText(context, text, size, NOTE_TEXT.width, NOTE_TEXT.family, color, outline);
+		return;
+	}
+	const sprite = emojiSprite(event, size, NOTE_TEXT, color, outline);
 	const extent = sprite.extent * size;
 	context.drawImage(sprite.bitmap, -extent, -extent, extent * 2, extent * 2);
 }

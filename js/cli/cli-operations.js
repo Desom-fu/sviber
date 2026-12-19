@@ -24,10 +24,12 @@ import {
 	installRecordEncoderGuards,
 } from "../app/render-encoder.js";
 import { removeRenderWorkDirectory } from "../app/render-output.js";
+import { collectRenderEmoji } from "../app/render-emoji.js";
 import {
 	bundledFfmpegCandidate,
 	defaultAvatarCandidate,
 	installRecordFetchFallback,
+	installRecordFontAliases,
 	installRecordTextOutlines,
 	prepareAvatarOptions,
 	resolveFfmpegForRecord,
@@ -220,30 +222,7 @@ export async function runCli(argv, io) {
 const IMAGE_ASSET_PATTERN = /\.(png|jpe?g|webp|gif|avif|bmp|svg)$/i;
 const AUDIO_ASSET_PATTERN = /\.(mp3|ogg|wav|flac|m4a|aac|opus)$/i;
 
-// v25: renders a video or a cover image with sunniesnow-record. The level file is built
-// in memory and provided as a Blob; FFmpeg comes from --ffmpeg or PATH.
-async function runRender(io, args, input) {
-	const output = args.renderPath;
-	const isVideo = !/\.(png|jpe?g|webp)$/i.test(output);
-	const charts = chartsOf(input);
-	const chart = pickChart(charts, args.chart);
-	const assets =
-		input.kind === "project" ? await io.projectAssets(input.project.directory, charts) : input.level?.assets || [];
-	if (isVideo && !assets.some(asset => AUDIO_ASSET_PATTERN.test(asset.name))) {
-		throw new Error("Rendering video requires music; load a level whose music is present.");
-	}
-	const hasImage = assets.some(asset => IMAGE_ASSET_PATTERN.test(asset.name));
-	const levelBytes = await io.buildLevelBytes([chart], assets);
-	const { default: SunniesnowRecord } = await import("sunniesnow-record");
-	const options = {
-		levelFile: "upload",
-		levelFileUpload: new Blob([levelBytes]),
-		chartSelect: "from-level",
-		musicSelect: "from-level",
-		background: hasImage ? "from-level" : "none",
-		output,
-		quiet: false,
-	};
+function applyCliRenderOptions(options, args, isVideo, io) {
 	if (args.nickname) {
 		options.nickname = args.nickname;
 	}
@@ -284,6 +263,42 @@ async function runRender(io, args, input) {
 	if (args.renderFfmpeg) {
 		options.ffmpeg = args.renderFfmpeg;
 	}
+	return options;
+}
+
+async function runRecordWithEmoji({ runner, record, chart, isVideo, options }) {
+	const { runWithRecordEmoji } = await import("../app/render-emoji-worker.js");
+	const settings = { ...runner.DEFAULT_SETTINGS, ...options };
+	const emoji = [...collectRenderEmoji(chart.model, isVideo ? "video" : "cover", settings)];
+	await runWithRecordEmoji(record, emoji, settings.assetsDir, () => runner.run(options));
+}
+
+// v25: renders a video or a cover image with sunniesnow-record. The level file is built
+// in memory and provided as a Blob; FFmpeg comes from --ffmpeg or PATH.
+async function runRender(io, args, input) {
+	const output = args.renderPath;
+	const isVideo = !/\.(png|jpe?g|webp)$/i.test(output);
+	const charts = chartsOf(input);
+	const chart = pickChart(charts, args.chart);
+	const assets =
+		input.kind === "project" ? await io.projectAssets(input.project.directory, charts) : input.level?.assets || [];
+	if (isVideo && !assets.some(asset => AUDIO_ASSET_PATTERN.test(asset.name))) {
+		throw new Error("Rendering video requires music; load a level whose music is present.");
+	}
+	const image = assets.find(asset => IMAGE_ASSET_PATTERN.test(asset.name));
+	const levelBytes = await io.buildLevelBytes([chart], assets);
+	const { default: SunniesnowRecord } = await import("sunniesnow-record");
+	const options = {
+		levelFile: "upload",
+		levelFileUpload: new Blob([levelBytes]),
+		chartSelect: chart.file,
+		musicSelect: assets.find(asset => AUDIO_ASSET_PATTERN.test(asset.name))?.name ?? null,
+		background: image ? "from-level" : "none",
+		backgroundFromLevel: image?.name ?? null,
+		output,
+		quiet: false,
+	};
+	applyCliRenderOptions(options, args, isVideo, io);
 	const runner = isVideo ? SunniesnowRecord.Record : SunniesnowRecord.CoverGen;
 	const fs = await import("node:fs");
 	const os = await import("node:os");
@@ -298,6 +313,11 @@ async function runRender(io, args, input) {
 		}
 	};
 	const appRoot = sviberAppRoot();
+	const fonts = path.join(appRoot, "assets", "fonts");
+	if (exists(fonts)) {
+		options.assetsDir = fonts;
+		installRecordFontAliases(SunniesnowRecord.Assets, fonts);
+	}
 	Object.assign(options, prepareAvatarOptions(options, {
 		defaultAvatar: defaultAvatarCandidate(appRoot),
 		exists,
@@ -316,7 +336,7 @@ async function runRender(io, args, input) {
 	const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "sviber-render-"));
 	options.tempDir = tempDir;
 	try {
-		await runner.run(options);
+		await runRecordWithEmoji({ runner, record: SunniesnowRecord, chart, isVideo, options });
 	} finally {
 		await removeRenderWorkDirectory(fs, tempDir);
 	}
