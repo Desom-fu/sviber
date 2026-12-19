@@ -1,3 +1,4 @@
+import { clampDevicePixelRatio } from "./pixi-surface.js";
 import { SUNNIESNOW_SKIN, polygonPath, sunniesnowNoteTextColor } from "./stage-helpers.js";
 
 // The individual strokes that make up a Sunniesnow note: the hold halo, the note shape,
@@ -177,11 +178,43 @@ function noteTextDynamics(event, visibility) {
 }
 
 const NOTE_FONT_FAMILY = "'Sviber Note', 'Noto Sans Math', sans-serif";
+const EMOJI_TEXT = /[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\u20E3]/u;
+const bgEmojiCache = new Map();
+globalThis.document?.fonts?.addEventListener("loadingdone", () => bgEmojiCache.clear());
+
+// Scaling a color glyph on every frame makes the browser rasterize it at every intermediate size.
+// A bg note's text never changes color or stretches independently of its body, so let the stage
+// transform and fade one transparent bitmap. Sample at the peak 1.5x bulge, bounded even at 16x zoom.
+function drawBgEmoji(context, event, radius, visibility, selected) {
+	const pixels = Math.min(256, Math.ceil(radius * 1.5 * clampDevicePixelRatio(globalThis.devicePixelRatio)));
+	const key = `${pixels}:${selected ? 1 : 0}:${event.text}`;
+	let bitmap = bgEmojiCache.get(key);
+	if (!bitmap) {
+		bitmap = document.createElement("canvas");
+		bitmap.width = bitmap.height = pixels * 2;
+		const glyph = bitmap.getContext("2d");
+		glyph.translate(pixels, pixels);
+		paintNoteText(glyph, event, pixels, visibility, selected);
+		if (bgEmojiCache.size >= 16) {
+			bgEmojiCache.delete(bgEmojiCache.keys().next().value);
+		}
+		bgEmojiCache.set(key, bitmap);
+	}
+	context.drawImage(bitmap, -radius, -radius, radius * 2, radius * 2);
+}
 
 export function drawNoteText(context, event, radius, visibility, selected) {
 	if (!event.text) {
 		return;
 	}
+	if (event.type === "bgNote" && EMOJI_TEXT.test(event.text)) {
+		drawBgEmoji(context, event, radius, visibility, selected);
+	} else {
+		paintNoteText(context, event, radius, visibility, selected);
+	}
+}
+
+function paintNoteText(context, event, radius, visibility, selected) {
 	const { textScaleX, textScaleY, textAlpha } = noteTextDynamics(event, visibility);
 	const baseFontSize = radius;
 	context.font = `${baseFontSize}px ${NOTE_FONT_FAMILY}`;

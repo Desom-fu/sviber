@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createSunniesnowHitSamples, sunniesnowHitSample } from "../js/audio/player.js";
+import { drawNoteText } from "../js/render/note-painting.js";
 import {
 	StageView,
 	SUNNIESNOW_AUTOPLAY_GRADIENT,
@@ -52,6 +53,59 @@ test("selected notes keep a contrasting text color", () => {
 		sunniesnowNoteTextColor({ type: "tap", selected: true }, { phase: "active" }),
 		SUNNIESNOW_SKIN.selectionTint,
 	);
+});
+
+test("bg emoji reuse one raster across fades without mixing glyphs, zoom levels or selection outlines", t => {
+	const rasterized = [];
+	const draws = [];
+	const previousDocument = globalThis.document;
+	t.after(() => {
+		if (previousDocument === undefined) {
+			delete globalThis.document;
+		} else {
+			globalThis.document = previousDocument;
+		}
+	});
+	globalThis.document = {
+		createElement() {
+			const bitmap = { getContext: () => glyph };
+			const glyph = {
+				translate() {},
+				save() {},
+				restore() {},
+				scale() {},
+				measureText: () => ({ width: 20 }),
+				strokeText: text => (bitmap.outline = text),
+				fillText(text) {
+					bitmap.text = text;
+					rasterized.push(text);
+				},
+			};
+			return bitmap;
+		},
+	};
+	const context = {
+		globalAlpha: 1,
+		drawImage(bitmap, ...rect) {
+			draws.push({ bitmap, rect, alpha: this.globalAlpha });
+		},
+	};
+	const flower = "\u{1F338}";
+	const event = { type: "bgNote", text: flower };
+	drawNoteText(context, event, 24, { phase: "active" }, false);
+	context.globalAlpha = 0.35;
+	drawNoteText(context, { ...event }, 24, { phase: "fadingOut", progress: 0.65 }, false);
+	drawNoteText(context, event, 24, { phase: "active" }, true);
+	drawNoteText(context, event, 48, { phase: "active" }, false);
+	drawNoteText(context, { ...event, text: flower + "A" }, 24, { phase: "active" }, false);
+	assert.deepEqual(rasterized, [flower, flower, flower, flower + "A"]);
+	assert.equal(draws[1].bitmap, draws[0].bitmap);
+	assert.equal(draws[1].alpha, 0.35);
+	assert.equal(draws[0].bitmap.outline, undefined);
+	assert.equal(draws[2].bitmap.outline, flower);
+	assert.ok(draws[3].bitmap.width > draws[0].bitmap.width);
+	assert.deepEqual(draws[3].rect, [-48, -48, 96, 96]);
+	assert.equal(draws[4].bitmap.text, flower + "A");
 });
 
 test("pausing cancels only future hit effects while active effects finish", () => {
