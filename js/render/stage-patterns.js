@@ -1,4 +1,5 @@
 import { flattenEvents } from "../core/grouping.js";
+import { drawStageText } from "./stage-text.js";
 import { SUNNIESNOW_SKIN,
 	selectionTintFor, appendPolygonPath, polygonPath, sunniesnowDisplayedPattern } from "./stage-helpers.js";
 
@@ -8,7 +9,6 @@ import { SUNNIESNOW_SKIN,
 
 const PATTERN_FILL = "rgba(0,0,0,0.2)";
 const PATTERN_SELECTED_FILL = "rgba(255,46,89,0.24)";
-const BIG_TEXT_FAMILY = "'Sviber Big Text', 'YujiBoku', 'Noto Sans Math', 'Noto Sans CJK TC', sans-serif";
 
 // Selected patterns are tinted with the selection colour while keeping their own contrast.
 function patternStyle(event) {
@@ -76,17 +76,9 @@ function drawTurntablePattern(context, unit, style) {
 }
 
 // The big text shrinks until it fits the width of the playfield.
-function drawBigTextPattern(context, unit, style, event, mapping) {
-	const baseSize = SUNNIESNOW_SKIN.noteRadius * 10 * mapping.scale;
-	const text = String(event.text || "");
-	context.font = `${baseSize}px ${BIG_TEXT_FAMILY}`;
-	const measured = context.measureText(text).width;
-	const fontSize = baseSize * Math.min(1, (250 * mapping.scale) / Math.max(measured, 1));
-	context.font = `${fontSize}px ${BIG_TEXT_FAMILY}`;
-	context.textAlign = "center";
-	context.textBaseline = "middle";
-	context.fillStyle = style.selected ? selectionTintFor(event) : "rgba(255,255,255,0.8)";
-	context.fillText(text, 0, 0);
+function drawBigTextPattern(context, unit, style, event) {
+	const color = style.selected ? selectionTintFor(event) : undefined;
+	drawStageText(context, event, unit * 5, color);
 }
 
 function drawDiamondGridPattern(context, unit, style) {
@@ -223,7 +215,7 @@ export class StagePatternsTrait {
 		const unit = SUNNIESNOW_SKIN.noteRadius * 2 * mapping.scale;
 		context.save();
 		context.translate(center.x, center.y);
-		painter(context, unit, patternStyle(event), event, mapping);
+		painter(context, unit, patternStyle(event), event);
 		context.restore();
 	}
 }

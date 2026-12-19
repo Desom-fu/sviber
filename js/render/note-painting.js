@@ -1,4 +1,4 @@
-import { clampDevicePixelRatio } from "./pixi-surface.js";
+import { drawStageText } from "./stage-text.js";
 import { SUNNIESNOW_SKIN, polygonPath, sunniesnowNoteTextColor } from "./stage-helpers.js";
 
 // The individual strokes that make up a Sunniesnow note: the hold halo, the note shape,
@@ -168,72 +168,19 @@ function fadeOutTextScaleY(progress) {
 	return 1.5 + ((progress - 0.6) / 0.4) * 1.5;
 }
 
-function noteTextDynamics(event, visibility) {
-	if (visibility.phase !== "fadingOut" || event.type === "bgNote") {
-		return { textScaleX: 1, textScaleY: 1, textAlpha: 1 };
-	}
-	const progress = visibility.progress;
-	const textAlpha = progress >= 0.5 ? 1 - (progress - 0.5) * 2 : 1;
-	return { textScaleX: fadeOutTextScaleX(progress), textScaleY: fadeOutTextScaleY(progress), textAlpha };
-}
-
-const NOTE_FONT_FAMILY = "'Sviber Note', 'Noto Sans Math', sans-serif";
-const EMOJI_TEXT = /[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\u20E3]/u;
-const bgEmojiCache = new Map();
-globalThis.document?.fonts?.addEventListener("loadingdone", () => bgEmojiCache.clear());
-
-// Scaling a color glyph on every frame makes the browser rasterize it at every intermediate size.
-// A bg note's text never changes color or stretches independently of its body, so let the stage
-// transform and fade one transparent bitmap. Sample at the peak 1.5x bulge, bounded even at 16x zoom.
-function drawBgEmoji(context, event, radius, visibility, selected) {
-	const pixels = Math.min(256, Math.ceil(radius * 1.5 * clampDevicePixelRatio(globalThis.devicePixelRatio)));
-	const key = `${pixels}:${selected ? 1 : 0}:${event.text}`;
-	let bitmap = bgEmojiCache.get(key);
-	if (!bitmap) {
-		bitmap = document.createElement("canvas");
-		bitmap.width = bitmap.height = pixels * 2;
-		const glyph = bitmap.getContext("2d");
-		glyph.translate(pixels, pixels);
-		paintNoteText(glyph, event, pixels, visibility, selected);
-		if (bgEmojiCache.size >= 16) {
-			bgEmojiCache.delete(bgEmojiCache.keys().next().value);
-		}
-		bgEmojiCache.set(key, bitmap);
-	}
-	context.drawImage(bitmap, -radius, -radius, radius * 2, radius * 2);
-}
-
 export function drawNoteText(context, event, radius, visibility, selected) {
 	if (!event.text) {
 		return;
 	}
-	if (event.type === "bgNote" && EMOJI_TEXT.test(event.text)) {
-		drawBgEmoji(context, event, radius, visibility, selected);
-	} else {
-		paintNoteText(context, event, radius, visibility, selected);
-	}
-}
-
-function paintNoteText(context, event, radius, visibility, selected) {
-	const { textScaleX, textScaleY, textAlpha } = noteTextDynamics(event, visibility);
-	const baseFontSize = radius;
-	context.font = `${baseFontSize}px ${NOTE_FONT_FAMILY}`;
-	const measured = context.measureText(String(event.text)).width;
-	const fontSize = baseFontSize * Math.min(1, (radius * 1.5) / Math.max(measured, 1));
 	context.save();
-	context.scale(textScaleX, textScaleY);
-	context.globalAlpha *= textAlpha;
-	context.fillStyle = sunniesnowNoteTextColor(event, visibility);
-	context.font = `${fontSize}px ${NOTE_FONT_FAMILY}`;
-	context.textAlign = "center";
-	context.textBaseline = "middle";
-	if (selected) {
-		context.strokeStyle = "rgba(0,0,0,0.82)";
-		context.lineWidth = Math.max(1, fontSize / 7);
-		context.lineJoin = "round";
-		context.strokeText(String(event.text), 0, 0);
+	if (visibility.phase === "fadingOut" && event.type !== "bgNote") {
+		const progress = visibility.progress;
+		context.scale(fadeOutTextScaleX(progress), fadeOutTextScaleY(progress));
+		if (progress >= 0.5) {
+			context.globalAlpha *= 1 - (progress - 0.5) * 2;
+		}
 	}
-	context.fillText(String(event.text), 0, 0);
+	drawStageText(context, event, radius, sunniesnowNoteTextColor(event, visibility), selected);
 	context.restore();
 }
 

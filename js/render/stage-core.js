@@ -16,6 +16,7 @@ import { PixiCanvasSurface } from "./pixi-surface.js";
 import { ChartRenderIndex } from "./chart-index.js";
 import { installTraitMembers } from "../core/mixin.js";
 import { StagePatternsTrait } from "./stage-patterns.js";
+import { prepareStageEmoji } from "./stage-text.js";
 import { StageSnappeesTrait } from "./stage-snappees.js";
 import { flattenEvents } from "../core/grouping.js";
 import {
@@ -171,6 +172,7 @@ export class StageViewCore {
 		if (this.backgroundImage && state?.preferences?.backgroundFill !== this.state?.preferences?.backgroundFill) {
 			this.backgroundDirty = true;
 		}
+		const previousProject = this.renderIndex?.project;
 		this.state = state;
 		this._staticLayerValid = false;
 		const project = projectState(state);
@@ -180,6 +182,9 @@ export class StageViewCore {
 				noteSpeed: state?.preferences?.noteSpeed,
 			});
 		this.timing = this.renderIndex.timing;
+		if (this.renderIndex.project !== previousProject) {
+			prepareStageEmoji(this.renderIndex, this._mapping(this.surface.width, this.surface.height).scale);
+		}
 		if (options.render !== false) {
 			this.render();
 		}

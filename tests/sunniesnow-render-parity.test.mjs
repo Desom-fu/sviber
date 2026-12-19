@@ -55,7 +55,7 @@ test("selected notes keep a contrasting text color", () => {
 	);
 });
 
-test("bg emoji reuse one raster across fades without mixing glyphs, zoom levels or selection outlines", t => {
+function recordStageText(t) {
 	const rasterized = [];
 	const draws = [];
 	const previousDocument = globalThis.document;
@@ -78,18 +78,39 @@ test("bg emoji reuse one raster across fades without mixing glyphs, zoom levels 
 				strokeText: text => (bitmap.outline = text),
 				fillText(text) {
 					bitmap.text = text;
+					bitmap.color = this.fillStyle;
+					bitmap.font = this.font;
 					rasterized.push(text);
 				},
 			};
 			return bitmap;
 		},
 	};
+	const stack = [];
 	const context = {
 		globalAlpha: 1,
+		x: 1,
+		y: 1,
+		save() {
+			stack.push({ globalAlpha: this.globalAlpha, x: this.x, y: this.y });
+		},
+		restore() {
+			Object.assign(this, stack.pop());
+		},
+		translate() {},
+		scale(x, y) {
+			this.x *= x;
+			this.y *= y;
+		},
 		drawImage(bitmap, ...rect) {
-			draws.push({ bitmap, rect, alpha: this.globalAlpha });
+			draws.push({ bitmap, rect, alpha: this.globalAlpha, x: this.x, y: this.y });
 		},
 	};
+	return { context, draws, rasterized };
+}
+
+test("bg emoji reuse one raster across fades without mixing glyphs, zoom levels or selection outlines", t => {
+	const { context, draws, rasterized } = recordStageText(t);
 	const flower = "\u{1F338}";
 	const event = { type: "bgNote", text: flower };
 	drawNoteText(context, event, 24, { phase: "active" }, false);
@@ -106,6 +127,71 @@ test("bg emoji reuse one raster across fades without mixing glyphs, zoom levels 
 	assert.ok(draws[3].bitmap.width > draws[0].bitmap.width);
 	assert.deepEqual(draws[3].rect, [-48, -48, 96, 96]);
 	assert.equal(draws[4].bitmap.text, flower + "A");
+});
+
+test("emoji hit text reuses the raster while changing stretch, alpha and lyric color", t => {
+	const { context, draws, rasterized } = recordStageText(t);
+	for (const type of ["tap", "hold", "flick"]) {
+		const event = { type, text: `\u{1F338}${type}` };
+		drawNoteText(context, event, 32, { phase: "active" }, false);
+		drawNoteText(context, event, 32, { phase: "fadingOut", progress: 0.25 }, false);
+		drawNoteText(context, event, 32, { phase: "fadingOut", progress: 0.75 }, false);
+		const [active, early, late] = draws.slice(-3);
+		assert.equal(active.bitmap.color, "#ffffff");
+		assert.equal(early.bitmap.color, "#ffff55");
+		assert.equal(late.bitmap, early.bitmap);
+		assert.deepEqual([early.x, early.y, early.alpha], [2, 1.5, 1]);
+		assert.deepEqual([late.x, late.alpha], [2.25, 0.5]);
+		assert.equal(context.globalAlpha, 1);
+	}
+	assert.equal(rasterized.length, 6);
+});
+
+test("big emoji keep their own font and selection tint while scaling and fading a cached image", t => {
+	const { context, draws, rasterized } = recordStageText(t);
+	const stage = Object.create(StageView.prototype);
+	const event = { type: "bigText", text: "\u{1F338}桜" };
+	const mapping = { scale: 3, toScreen: () => ({ x: 250, y: 150 }) };
+	function draw(phase, progress) {
+		stage.renderIndex = { displayedPattern: () => ({ event, visual: { phase, progress } }) };
+		stage._drawBackgroundPatterns(context, {}, mapping, 0);
+	}
+	draw("fadingIn", 0.25);
+	draw("fadingIn", 0.75);
+	draw("fadingOut", 0.75);
+	assert.equal(rasterized.length, 1);
+	assert.match(draws[0].bitmap.font, /Sviber Big Text/);
+	assert.deepEqual(draws.map(d => [d.x, d.alpha]), [[0.25, 0.25], [0.75, 0.75], [1, 0.25]]);
+	event.selected = true;
+	draw("holding", 1);
+	assert.equal(draws[3].bitmap.color, SUNNIESNOW_SKIN.selectionTint);
+	event.locked = true;
+	draw("holding", 1);
+	assert.equal(draws[4].bitmap.color, SUNNIESNOW_SKIN.selectionLockedTint);
+});
+
+test("opening a chart prepares the first emoji at each stage size before the first playback frame", t => {
+	const { context, draws, rasterized } = recordStageText(t);
+	const stage = Object.create(StageView.prototype);
+	stage.surface = { width: 1000, height: 600 };
+	const text = "\u{1F680}";
+	const pattern = { type: "bigText", text };
+	const note = { type: "tap", text };
+	const bg = { type: "bgNote", text };
+	const renderIndex = {
+		project: {},
+		patternRecords: [{ event: pattern }],
+		scrollRecords: [{ event: { ...note, text: "歌" } }, { event: note }, { event: bg }],
+	};
+	stage.setState({ renderIndex }, { render: false });
+	assert.deepEqual(rasterized, [text, text, text]);
+	const mapping = stage._mapping(stage.surface.width, stage.surface.height);
+	stage._drawPattern(context, pattern, mapping);
+	for (const event of [note, bg]) {
+		drawNoteText(context, event, sunniesnowNoteRadius(event.type) * mapping.scale, { phase: "active" }, false);
+	}
+	assert.equal(rasterized.length, 3);
+	assert.deepEqual(draws.map(draw => draw.bitmap.text), [text, text, text]);
 });
 
 test("pausing cancels only future hit effects while active effects finish", () => {

@@ -26,7 +26,6 @@ import {
 	selectionTintFor,
 	noteSpeedPreference,
 	sunniesnowNoteRadius,
-	sunniesnowNoteTextColor,
 	sunniesnowPlayfieldScale,
 	isSnappeeVisible,
 	sunniesnowTapDoubleLinePairs,
@@ -206,26 +205,11 @@ class StageNotesTrait {
 	}
 
 	_drawSelectedInvisibleText(context, event, screen, radius) {
-		const text = String(event.text || "");
-		if (!text) {
-			return;
-		}
-		const baseFontSize = radius;
-		context.font = `${baseFontSize}px 'Sviber Note', 'Noto Sans Math', sans-serif`;
-		const measured = context.measureText(text).width;
-		const fontSize = baseFontSize * Math.min(1, (radius * 1.5) / Math.max(measured, 1));
 		context.save();
+		context.translate(screen.x, screen.y);
 		context.setLineDash([]);
 		context.globalAlpha = 1;
-		context.font = `${fontSize}px 'Sviber Note', 'Noto Sans Math', sans-serif`;
-		context.textAlign = "center";
-		context.textBaseline = "middle";
-		context.strokeStyle = "rgba(0,0,0,0.82)";
-		context.lineWidth = Math.max(1, fontSize / 7);
-		context.lineJoin = "round";
-		context.strokeText(text, screen.x, screen.y);
-		context.fillStyle = sunniesnowNoteTextColor(event, { phase: "active" });
-		context.fillText(text, screen.x, screen.y);
+		drawNoteText(context, event, radius, { phase: "active" }, true);
 		context.restore();
 	}
 

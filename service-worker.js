@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_VERSION = "sviber-v0190100";
+const CACHE_VERSION = "sviber-v0190200";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const APP_SHELL = [
@@ -223,6 +223,7 @@ const APP_SHELL = [
 	"./js/render/stage-patterns.js",
 	"./js/render/stage-pointer.js",
 	"./js/render/stage-snappees.js",
+	"./js/render/stage-text.js",
 	"./js/render/stage-transform-drag.js",
 	"./js/render/stage.js",
 	"./js/render/timeline-drawing.js",
