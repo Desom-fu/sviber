@@ -34,6 +34,20 @@ test("history labels are translated again after the interface language changes",
 	assert.equal(translations.localize("Chart-specific edit {name}"), "Chart-specific edit {name}");
 });
 
+test("event activation and deactivation have history labels in every language", () => {
+	const translations = new I18n("en-US");
+	for (const [key, label] of [
+		["history.activateEvents", "Activate events"],
+		["history.deactivateEvents", "Deactivate events"],
+	]) {
+		assert.equal(translations.t(key), label);
+		for (const [language, messages] of Object.entries(MESSAGES)) {
+			assert.ok(messages[key], `${language} is missing ${key}`);
+			assert.equal(new I18n(language).localize(label), messages[key]);
+		}
+	}
+});
+
 test("Chinese calls Lyrica 阳春白雪", async () => {
 	const zh = JSON.parse(await readFile(new URL("../json/i18n.zh-CN.json", import.meta.url), "utf8"));
 	assert.match(zh["command.file.exportLyrica"], /阳春白雪/);

@@ -428,6 +428,8 @@
   "history.ungroupEvents": "Ungroup events",
   "history.lockEvents": "Lock events",
   "history.unlockEvents": "Unlock events",
+  "history.activateEvents": "Activate events",
+  "history.deactivateEvents": "Deactivate events",
   "history.createChannel": "Create channel",
   "history.editChannel": "Edit channel",
   "history.moveChannel": "Move channel",

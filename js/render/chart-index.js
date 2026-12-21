@@ -78,14 +78,11 @@ export class ChartRenderIndex {
 		this._buildPlaybackIndexes();
 	}
 
-	// Flattened views of the event tree. `flatEvents` keeps the groups so that group
-	// specific queries stay cheap, `leafEvents` drops them, and `activeLeafEvents` further
-	// drops everything on a deactivated channel, which is what the playfield draws.
+	// Keep groups in flatEvents for group queries and omit them from leafEvents.
 	_indexEvents(project) {
 		this.eventSource = project.events;
 		this.flatEvents = flattenEvents(project.events || [], true);
 		this.leafEvents = this.flatEvents.filter(event => event.type !== "group");
-		this.activeLeafEvents = this.leafEvents.filter(event => this.activeChannelIds.has(event.channel));
 		this.ancestorsById = new Map();
 		walkEvents(project.events || [], (event, ancestors) => this.ancestorsById.set(event.id, ancestors));
 		this.eventRecords = this.flatEvents.map((event, sequence) => this._eventRecord(event, sequence));
@@ -176,15 +173,13 @@ export class ChartRenderIndex {
 	// Simultaneous taps: the pairs that get a double line, plus the per beat lookups that
 	// the drawing order of v17 needs.
 	_buildDoubleTapIndexes() {
-		this.doubleTapPairs = this._doubleTapPairs(this.activeLeafEvents);
+		const activeTaps = this.leafEvents.filter(event => event.type === "tap" && this._isActive(event));
+		this.doubleTapPairs = this._doubleTapPairs(activeTaps);
 		this.doubleTapIds = new Set(this.doubleTapPairs.flatMap(record => [record.event1.id, record.event2.id]));
 		this.doubleTapIndex = new IntervalIndex(this.doubleTapPairs);
 		this.channelOrder = new Map((this.project.channels || []).map((channel, index) => [channel.id, index]));
 		this.tapEventsByTime = new Map();
-		for (const event of this.activeLeafEvents) {
-			if (event.type !== "tap") {
-				continue;
-			}
+		for (const event of activeTaps) {
 			const key = Rational.from(event.time).toString();
 			if (!this.tapEventsByTime.has(key)) {
 				this.tapEventsByTime.set(key, []);

@@ -428,6 +428,8 @@
   "history.ungroupEvents": "解組事件",
   "history.lockEvents": "鎖定事件",
   "history.unlockEvents": "解鎖事件",
+  "history.activateEvents": "啟用事件",
+  "history.deactivateEvents": "停用事件",
   "history.createChannel": "新建通道",
   "history.editChannel": "編輯通道",
   "history.moveChannel": "移動通道",

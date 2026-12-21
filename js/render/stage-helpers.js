@@ -102,7 +102,7 @@ export function sunniesnowTapDoubleLinePairs(events, channels = null) {
 	const groups = new Map();
 	let sequence = 0;
 	for (const event of events || []) {
-		if (event.type !== "tap") {
+		if (event.type !== "tap" || event.active === false) {
 			continue;
 		}
 		const key = Rational.from(event.time).toString();

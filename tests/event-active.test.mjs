@@ -37,6 +37,32 @@ test("an inactive event is excluded from tip point guides", () => {
 	assert.equal(index.allTipGuides.length, 0, "inactive events cannot be connected by a tip point");
 });
 
+test("inactive taps leave simultaneous lines and colors even after channel changes and deletion", () => {
+	const project = makeProject({ time: [0, 0, 1] });
+	project.events[1].active = false;
+	const index = new ChartRenderIndex(project, new TimingMap({ initialBpm: 120 }));
+	function checkSingleTap() {
+		assert.equal(index.doubleTapIds.size, 0);
+		assert.deepEqual(index.activeDoubleTapPairs(0), []);
+		assert.deepEqual(index.tapEventsByTime.get("0").map(event => event.id), [1]);
+	}
+	checkSingleTap();
+	project.channels[1].active = false;
+	index.setActiveChannels(project.channels);
+	project.channels[1].active = true;
+	index.setActiveChannels(project.channels);
+	checkSingleTap();
+
+	const third = { ...project.events[1], id: 3, active: true, x: 20 };
+	project.events.push(third);
+	assert.ok(index.appendRootEvent(third));
+	assert.deepEqual(index.doubleTapIds, new Set([1, 3]));
+	assert.deepEqual(index.activeDoubleTapPairs(0).map(pair => [pair.event1.id, pair.event2.id]), [[1, 3]]);
+	project.events.pop();
+	assert.ok(index.removeEvents([third]));
+	checkSingleTap();
+});
+
 test("group events carry the active flag too", () => {
 	const project = {
 		channels: [{ id: 0, name: "A" }],

@@ -429,6 +429,7 @@ test("background polygon vertices match PIXI regularPoly used by Sunniesnow", ()
 test("simultaneous taps form one adjacent double-line chain in drawing order", () => {
 	const events = [
 		{ id: "a", type: "tap", time: [1, 0, 1], channel: 0 },
+		{ id: "inactive", type: "tap", time: [1, 0, 1], channel: 0, active: false },
 		{ id: "other", type: "hold", time: [1, 0, 1], channel: 0 },
 		{ id: "b", type: "tap", time: [1, 0, 1], channel: 0 },
 		{ id: "c", type: "tap", time: [1, 0, 1], channel: 0 },

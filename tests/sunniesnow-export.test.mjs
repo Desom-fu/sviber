@@ -51,6 +51,27 @@ test("Sunniesnow export orders active events by channel, time, and timeline stac
 	);
 });
 
+test("inactive events and their tip points stay out of Sunniesnow but survive a sviber save", () => {
+	const model = validChart({
+		events: [
+			{ id: 1, type: "tap", active: false, time: 0, tipPointSpawnType: "chain" },
+			{ id: 2, type: "tap", time: 1, x: 10, tipPointSpawnType: "inherit" },
+			{ id: 3, type: "group", events: [{ id: 4, type: "hexagon", active: false, time: 2 }] },
+			{ id: 5, type: "group", active: false, events: [{ id: 6, type: "hold", time: 3 }] },
+		],
+	});
+	const saved = JSON.parse(model.serialize());
+	assert.deepEqual(saved.events.map(event => event.type), ["tap"]);
+	assert.equal(saved.events[0].properties.x, 10);
+	assert.equal(saved.events[0].properties.tipPoint, undefined);
+	assert.deepEqual(model.exportSunniesnow().events, saved.events);
+	assert.deepEqual(saved.sviber.events, model.events);
+	const reopened = ChartModel.import(saved);
+	assert.deepEqual(reopened.events, model.events);
+	reopened.findEvent(1).active = true;
+	assert.deepEqual(reopened.generateSunniesnowEvents().map(event => event.type), ["placeholder", "tap", "tap"]);
+});
+
 test("exportOrderedEvents sorts by time, then channel, then stacking order", () => {
 	const model = validChart();
 	const later = addNote(model, "tap", 2, 0, 0, { channel: 0 });

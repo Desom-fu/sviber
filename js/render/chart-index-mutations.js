@@ -662,32 +662,7 @@ export class ChartIndexMutationsTrait {
 		this.creationEchoIndex = new IntervalIndex(this.movableRecords, "echoStart", "echoEnd");
 		this.tipGuides = this.allTipGuides.filter(guide => this.activeChannelIds.has(guide.events[0]?.channel));
 		this.tipGuideIndex = new IntervalIndex(this.tipGuides);
-		const activeEvents = this.leafEvents.filter(event => this.activeChannelIds.has(event.channel));
-		this.doubleTapPairs = this._doubleTapPairs(activeEvents);
-		this.doubleTapIds = new Set(this.doubleTapPairs.flatMap(pair => [pair.event1.id, pair.event2.id]));
-		this.doubleTapIndex = new IntervalIndex(this.doubleTapPairs);
-		this.channelOrder = new Map((this.project.channels || []).map((channel, index) => [channel.id, index]));
-		this.tapEventsByTime = new Map();
-		for (const event of activeEvents) {
-			if (event.type === "tap") {
-				const key = Rational.from(event.time).toString();
-				if (!this.tapEventsByTime.has(key)) {
-					this.tapEventsByTime.set(key, []);
-				}
-				this.tapEventsByTime.get(key).push(event);
-			}
-		}
-		for (const taps of this.tapEventsByTime.values()) {
-			taps.sort((left, right) => this.compareTapOrder(left, right));
-		}
-		this.doubleTapPairsByTime = new Map();
-		for (const pair of this.doubleTapPairs) {
-			const key = Rational.from(pair.event1.time).toString();
-			if (!this.doubleTapPairsByTime.has(key)) {
-				this.doubleTapPairsByTime.set(key, []);
-			}
-			this.doubleTapPairsByTime.get(key).push(pair);
-		}
+		this._buildDoubleTapIndexes();
 		this.contentRevision += 1;
 		return true;
 	}

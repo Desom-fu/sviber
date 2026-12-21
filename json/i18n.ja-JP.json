@@ -428,6 +428,8 @@
   "history.ungroupEvents": "グループ化されていないイベント",
   "history.lockEvents": "イベントをロック",
   "history.unlockEvents": "イベントをアンロック",
+  "history.activateEvents": "イベントを有効化",
+  "history.deactivateEvents": "イベントを無効化",
   "history.createChannel": "チャンネルを作成",
   "history.editChannel": "チャンネルを編集",
   "history.moveChannel": "チャンネルを移動",

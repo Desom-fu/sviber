@@ -1,5 +1,5 @@
 import { Rational } from "../core/rational.js";
-import { eventUsesChannel, walkEvents } from "../core/grouping.js";
+import { walkEvents } from "../core/grouping.js";
 import {
 	MOVABLE_TYPES,
 	NOTE_TYPES,
@@ -11,13 +11,6 @@ import { refreshDoubleTapTime } from "./double-tap-index.js";
 import { IntervalIndex } from "./interval-index.js";
 import { stackedEventLaneOffset } from "./timeline-helpers.js";
 import { hasTipPointSwitches } from "../core/tip-point-track.js";
-
-function active(index, event) {
-	if (event.type === "group") {
-		return eventUsesChannel(event, index.activeChannelIds);
-	}
-	return index.activeChannelIds.has(event.channel);
-}
 
 function selected(index, event) {
 	return Boolean(event?.selected || index.ancestorsById.get(event?.id)?.some(item => item.selected));
@@ -92,7 +85,6 @@ export function removeEventsFromIndex(index, removedEvents) {
 function dropRemovedEvents(index, removed) {
 	index.flatEvents = index.flatEvents.filter(event => !removed.has(event.id));
 	index.leafEvents = index.leafEvents.filter(event => !removed.has(event.id));
-	index.activeLeafEvents = index.leafEvents.filter(event => index.activeChannelIds.has(event.channel));
 	index.eventRecords = index.eventRecords.filter(record => !removed.has(record.event.id));
 	index.eventRecordMap = new Map(index.eventRecords.map(record => [record.event, record]));
 	index.eventById = new Map(index.eventRecords.map(record => [record.event.id, record.event]));
@@ -105,7 +97,7 @@ function rebuildSelection(index) {
 	index.selectedEvents = index.selectedRecords.map(record => record.event);
 	index.selectedEventIds = new Set(index.selectedEvents.map(event => event.id));
 	index.activeEventRecords = index.eventRecords.filter(
-		record => active(index, record.event) && record.event.type !== "comment",
+		record => index.isEventActive(record.event) && record.event.type !== "comment",
 	);
 	index.stageSelectedEvents = new Set(
 		index.activeEventRecords
@@ -216,7 +208,7 @@ function rebuildLanes(index) {
 function rebuildTapOrder(index) {
 	index.tapEventsByTime = new Map();
 	for (const event of index.leafEvents) {
-		if (!active(index, event) || event.type !== "tap") {
+		if (event.type !== "tap" || !index.isEventActive(event)) {
 			continue;
 		}
 		const key = Rational.from(event.time).toString();

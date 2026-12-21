@@ -625,15 +625,26 @@ export class ChartModel {
 			resolveOptions: { sampleCache },
 			spawnResolveOptions: { prefix: "tipPointSpawn", sampleCache },
 		};
-		const records = this.allEvents({ includeGroups: false })
-			.filter(event => event.type !== "comment" && activeChannels.has(event.channel))
-			.map((event, sequence) => ({
+		// Filter before assigning tip points so inactive notes cannot start or break a chain.
+		const records = [];
+		walkEvents(this.events, (event, ancestors) => {
+			if (
+				event.type === "group" ||
+				event.type === "comment" ||
+				event.active === false ||
+				!activeChannels.has(event.channel) ||
+				ancestors.some(group => group.active === false)
+			) {
+				return;
+			}
+			records.push({
 				event,
 				exported: this._exportEvent(event, exportContext),
 				channelIndex: channelOrder.get(event.channel) ?? Infinity,
-				sequence,
+				sequence: records.length,
 				placeholder: false,
-			}));
+			});
+		});
 		const tipPointRecordsByChannel = new Map();
 		for (const record of records) {
 			if (!TIP_POINTABLE_TYPES.has(record.event.type)) {
