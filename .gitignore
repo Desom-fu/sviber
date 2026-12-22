@@ -11,6 +11,7 @@ assets/
 /icon.png
 /result
 *.ssc
+/tmp
 
 # Reference literature (not redistributable)
 *.pdf

@@ -192,6 +192,34 @@ test("M4A files use audio-decode's whole-file auto-detection API", async () => {
 	assert.equal(buffer.sampleRate, 44100);
 });
 
+test("fragmented DASH M4A decodes every fragment in 5.1 without native AAC support", async () => {
+	// Three MP4 fragments with a synthetic 440 Hz tone in the front-left channel only.
+	const bytes = await readFile(new URL("./fixtures/fragmented-5.1.m4a", import.meta.url));
+	const lockfile = JSON.parse(await readFile(new URL("../package-lock.json", import.meta.url), "utf8"));
+	const version = lockfile.packages["node_modules/@audio/decode-mp4"].version;
+	for (const nw of [false, true]) {
+		const buffer = await decodeAudioBytes(bytes, fakeAudioContext(), {
+			loadDecoder: options => resolveAudioDecode({
+				...options,
+				nw,
+				importModule: url => {
+					if (nw) {
+						assert.match(String(url), /audio-decode\.bundle\.js$/);
+						return import("../scripts/audio-decoder-entry.mjs");
+					}
+					assert.equal(url, `https://cdn.jsdelivr.net/npm/@audio/decode-mp4@${version}/+esm`);
+					return import("@audio/decode-mp4");
+				},
+			}),
+		});
+		assert.equal(buffer.numberOfChannels, 6);
+		assert.equal(buffer.sampleRate, 48000);
+		assert.equal(buffer.length, 8192);
+		assert.ok(buffer.getChannelData(0).subarray(6500).some(value => Math.abs(value) > 0.1));
+		assert.ok(buffer.getChannelData(3).every(value => value === 0));
+	}
+});
+
 test("audio decode failures retain and log both underlying errors", async () => {
 	const decoderError = new Error("AAC decoder rejected the MP4 sample table");
 	const nativeError = new DOMException("Unable to decode audio data", "EncodingError");

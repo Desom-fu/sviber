@@ -1,7 +1,7 @@
 const path = require("node:path");
 const esbuild = require("esbuild");
 
-const entryPoint = path.resolve(__dirname, "../node_modules/audio-decode/audio-decode.js");
+const entryPoint = path.resolve(__dirname, "audio-decoder-entry.mjs");
 
 function options(outfile, overrides = {}) {
 	return {

@@ -1,6 +1,5 @@
 export const AUDIO_DECODE_CDN_URL = "https://cdn.jsdelivr.net/npm/audio-decode@3.12.0/+esm";
-
-let sharedDecoderPromise = null;
+const MP4_DECODE_CDN_URL = "https://cdn.jsdelivr.net/npm/@audio/decode-mp4@1.3.1/+esm";
 
 function moduleDefault(module) {
 	const decoder = module?.default ?? module;
@@ -20,7 +19,8 @@ export async function resolveAudioDecode(options = {}) {
 	if (nw) {
 		try {
 			await (options.preparationPromise ?? globalThis.sviberSourcePreparation);
-			return moduleDefault(await importModule(new URL("./audio-decode.bundle.js", import.meta.url)));
+			const bundle = await importModule(new URL("./audio-decode.bundle.js", import.meta.url));
+			return moduleDefault(options.mp4 ? bundle.decodeMp4 : bundle);
 		} catch (error) {
 			const preparationError = options.preparationError ?? globalThis.sviberSourceBootstrapError;
 			if (!preparationError) {
@@ -35,17 +35,7 @@ export async function resolveAudioDecode(options = {}) {
 			);
 		}
 	}
-	return moduleDefault(await importModule(AUDIO_DECODE_CDN_URL));
-}
-
-function loadAudioDecode() {
-	if (!sharedDecoderPromise) {
-		sharedDecoderPromise = resolveAudioDecode().catch(error => {
-			sharedDecoderPromise = null;
-			throw error;
-		});
-	}
-	return sharedDecoderPromise;
+	return moduleDefault(await importModule(options.mp4 ? MP4_DECODE_CDN_URL : AUDIO_DECODE_CDN_URL));
 }
 
 function audioDataToBuffer(context, audioData) {
@@ -123,7 +113,10 @@ export async function decodeAudioBytes(bytes, context, options = {}) {
 		bytes instanceof ArrayBuffer? bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 	let decoderError;
 	try {
-		const decoder = options.decoder ?? (await (options.loadDecoder ?? loadAudioDecode)());
+		// DASH M4A stores samples in movie fragments, leaving the ordinary sample
+		// tables empty. Route MP4 files by their ftyp box even without a filename.
+		const mp4 = source.byteLength >= 12 && new DataView(source).getUint32(4) === 0x66747970;
+		const decoder = options.decoder ?? (await (options.loadDecoder ?? resolveAudioDecode)({ mp4 }));
 		return audioDataToBuffer(context, await decoder(new Uint8Array(source)));
 	} catch (error) {
 		decoderError = error;
