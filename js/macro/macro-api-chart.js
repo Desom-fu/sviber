@@ -12,6 +12,7 @@ import {
 	snapPointPosition,
 	transformPoint,
 } from "./macro-api-math.js";
+import { editableValue } from "./macro-api-location.js";
 
 const { ctxOf, extend } = createBinder();
 
@@ -119,7 +120,7 @@ function createChartFacade(ctx) {
 			});
 		},
 		get currentTime() {
-			return beatTuple(ctx.state.editor.currentTime);
+			return editableValue(beatTuple(ctx.state.editor.currentTime), ctx.setTime);
 		},
 		set currentTime(value) {
 			ctx.setTime(value);
@@ -137,7 +138,7 @@ function createChartFacade(ctx) {
 			return ctx.Snappee.selected;
 		},
 		get clips() {
-			return ctx.state.clips.map(ctx.wrapClip);
+			return ctx.recordList(ctx.state.clips, ctx.Clip, ctx.wrapClip);
 		},
 		get events() {
 			return ctx.Event.list;

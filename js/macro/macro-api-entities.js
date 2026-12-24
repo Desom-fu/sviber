@@ -56,7 +56,8 @@ export class BpmChange {
 
 	static get list() {
 		const ctx = api(this);
-		return (ctx.state.timing.bpmChanges ||= []).map(item => new ctx.BpmChange(item, null, INTERNAL));
+		const records = ctx.state.timing.bpmChanges ||= [];
+		return ctx.recordList(records, ctx.BpmChange, item => new ctx.BpmChange(item, null, INTERNAL));
 	}
 }
 
@@ -83,7 +84,8 @@ export class BarLine {
 
 	static get list() {
 		const ctx = api(this);
-		return (ctx.state.timing.barLines ||= []).map(item => new ctx.BarLine(item, INTERNAL));
+		const records = ctx.state.timing.barLines ||= [];
+		return ctx.recordList(records, ctx.BarLine, item => new ctx.BarLine(item, INTERNAL));
 	}
 }
 
@@ -151,10 +153,23 @@ export class Channel {
 
 	get events() {
 		const ctx = api(this);
-		alive(this, "Channel");
-		return ctx.state.events
-			.filter(item => item.type !== "group" && item.channel === this.id)
-			.map(ctx.wrapEventClass);
+		const id = this.id;
+		const events = ctx.state.events;
+		const members = events.filter(item => item.type !== "group" && item.channel === id);
+		return ctx.recordList(members, ctx.Event, ctx.wrapEventClass, updated => {
+			if (updated.some(item => item.type === "group")) {
+				throw new TypeError("groups do not have channels");
+			}
+			for (const item of updated) {
+				item.channel = id;
+			}
+			let index = 0;
+			const next = events.map(item => item.channel === id ? updated[index++] : item).filter(Boolean);
+			events.length = 0;
+			for (const item of next.concat(updated.slice(index))) {
+				events.push(item);
+			}
+		});
 	}
 
 	delete() {
@@ -171,7 +186,7 @@ export class Channel {
 
 	static get list() {
 		const ctx = api(this);
-		return ctx.collection("channels").map(ctx.wrapChannel);
+		return ctx.recordList(ctx.collection("channels"), ctx.Channel, ctx.wrapChannel);
 	}
 
 	static get current() {
@@ -324,7 +339,7 @@ export class Snappee {
 
 	static get list() {
 		const ctx = api(this);
-		return ctx.collection("snappees").map(ctx.wrapSnappee);
+		return ctx.recordList(ctx.collection("snappees"), ctx.Snappee, ctx.wrapSnappee);
 	}
 
 	static get selected() {

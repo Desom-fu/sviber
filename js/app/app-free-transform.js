@@ -76,6 +76,9 @@ class FreeTransformTrait {
 			rebuildIndex: options.rebuildIndex !== false,
 			stageOnly: options.stageOnly,
 		});
+		if (this.creationMode && (options.snappeeOnly || options.snappeeContent)) {
+			this.stage?.refreshCreationPreview?.(this.model);
+		}
 		if ((options.snappeeOnly || options.viewOnly) && !options.snappeeContent) {
 			this.snappeesPanel?.syncFlags?.(this.model, { readOnly: this.model.editor.readOnly });
 		}

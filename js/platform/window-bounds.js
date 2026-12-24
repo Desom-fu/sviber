@@ -35,7 +35,7 @@ function storeWindowBounds(name, bounds) {
 	}
 }
 
-export function rememberNwWindow(name, nwWindow, fallback) {
+export function rememberNwWindow(name, nwWindow, fallback, canClose) {
 	if (!nwWindow) {
 		return;
 	}
@@ -66,6 +66,9 @@ export function rememberNwWindow(name, nwWindow, fallback) {
 	nwWindow.on?.("resize", persist);
 	/* NW.js intercepts close when a listener is attached; force-close after saving bounds. */
 	nwWindow.on?.("close", function handleClose() {
+		if (canClose && !canClose()) {
+			return;
+		}
 		persist();
 		try {
 			this.close(true);

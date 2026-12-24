@@ -1105,6 +1105,8 @@
   "readme.menu.paste": "粘贴",
   "readme.menu.togglePreview": "切换预览",
   "readme.menu.resetLayout": "重置为默认",
+  "readme.discard": "放弃关卡说明文件中未保存的更改吗？",
+  "readme.saveFailed": "无法保存关卡说明文件。{message}",
   "readme.form.filename": "文件名",
   "command.events.activate": "启用",
   "command.events.activate.hint": "启用所有选中事件；停用的事件不会出现在主编辑区和滚动条中",

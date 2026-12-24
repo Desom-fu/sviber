@@ -206,9 +206,16 @@ export class StagePointerTrait {
 	}
 
 	_previewAt(screenPoint) {
-		const project = projectState(this.state);
 		const mapping = this._mapping(this.surface.width, this.surface.height);
-		const raw = mapping.toChart(screenPoint);
+		this.creationTarget = mapping.toChart(screenPoint);
+		this.refreshCreationPreview(projectState(this.state));
+	}
+
+	refreshCreationPreview(project) {
+		const raw = this.creationTarget;
+		if (!raw) {
+			return;
+		}
 		const allowOutOfBounds = Boolean(project.editor?.allowOutOfBound);
 		const target = allowOutOfBounds ? raw : clampPointToChartBounds(raw);
 		const snap = findNearestSnapPoint(target, project.snappees, {
@@ -216,7 +223,7 @@ export class StagePointerTrait {
 			maxDistance: 6.25,
 			bounds: allowOutOfBounds ? undefined : CHART_BOUNDS,
 		});
-		this.creationPreview = snap ? { ...snap, snappee: snap.snappee } : target;
+		this.creationPreview = snap ?? target;
 		this.callbacks.onCreationPreview?.(this.creationPreview);
 	}
 

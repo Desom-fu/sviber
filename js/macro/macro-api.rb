@@ -11,6 +11,59 @@ require "json"
 require "rubygems"
 require "base64"
 
+module SviberMacroInternals
+  # Keep the public array full of typed wrappers and the serializable chart full
+  # of records. Only destructive Array methods write back. A dup is independent.
+  class RecordList < Array
+    def initialize(records, type, &write)
+      @records = records
+      @type = type
+      @write = write
+      super(records.map { |record| type.wrap(record) })
+    end
+
+    def initialize_copy(other)
+      super
+      @records = @write = nil
+    end
+
+    # Other wrappers and constructors can change the underlying array between edits.
+    def refresh_records
+      return if length == @records.length && each_index.all? { |i| SviberMacroInternals.raw(self[i]).equal?(@records[i]) }
+      existing = to_h { |item| [SviberMacroInternals.raw(item).object_id, item] }
+      values = @records.map { |record| existing[record.object_id] || @type.wrap(record) }
+      Array.instance_method(:replace).bind_call(self, values)
+    end
+    private :refresh_records
+
+    MUTATORS = %i[clear pop shift push append << prepend unshift concat insert []= replace
+                  delete delete_at delete_if keep_if reject! select! filter! slice! collect! map!
+                  compact! flatten! reverse! rotate! shuffle! sort! sort_by! uniq! fill]
+
+    MUTATORS.each do |method|
+      define_method(method) do |*args, **kwargs, &block|
+        return super(*args, **kwargs, &block) unless @records
+        if !block && %i[delete_if keep_if reject! select! filter! collect! map! sort_by!].include?(method)
+          return enum_for(method)
+        end
+        refresh_records
+        if method == :delete && args.first.is_a?(@type)
+          target = SviberMacroInternals.raw(args.first)
+          args[0] = find { |item| SviberMacroInternals.raw(item).equal?(target) } || args.first
+        end
+        result = super(*args, **kwargs, &block)
+        updated = map do |item|
+          raise TypeError, "expected a #{@type}" unless item.is_a?(@type)
+          SviberMacroInternals.ensure_alive(item, @type.name)
+        end
+        @write&.call(updated)
+        @records.replace(updated)
+        result
+      end
+    end
+  end
+end
+
 class Vector2D
   attr_accessor :x, :y
 
@@ -27,7 +80,8 @@ class Vector2D
 end
 
 class Location
-  def initialize(*args)
+  def initialize(*args, &on_change)
+    @on_change = on_change
     if args.first.is_a?(Snappee)
       @snappee = args.first
       raw = SviberMacroInternals.ensure_alive(@snappee, "Snappee")
@@ -62,16 +116,14 @@ class Location
     if nearest
       @snappee = nearest[1]
       @snap_point = nearest[2]
+      @on_change&.call(self)
     end
     self
   end
 
   def detach
     point = pos
-    @snappee = nil
-    @snap_point = nil
-    @x, @y = point.x, point.y
-    self
+    move_to(point.x, point.y)
   end
 
   def snappee = @snappee
@@ -85,6 +137,7 @@ class Location
       raw = SviberMacroInternals.ensure_alive(value, "Snappee")
       @snappee = value
       @snap_point = SviberMacroInternals.nearest_snap_point(raw, point.x, point.y)
+      @on_change&.call(self)
     end
     value
   end
@@ -93,13 +146,20 @@ class Location
   def y = pos.y
 
   def x=(value)
-    detach
-    @x = value.to_f
+    move_to(value.to_f, y)
   end
 
   def y=(value)
-    detach
-    @y = value.to_f
+    move_to(x, value.to_f)
+  end
+
+  private
+
+  def move_to(x, y)
+    @snappee = @snap_point = nil
+    @x, @y = x, y
+    @on_change&.call(self)
+    self
   end
 end
 
@@ -115,7 +175,7 @@ class TipPoint
     new(:drop, distance: distance, angle: angle, location: location, time_seconds: time_seconds, time_beats: time_beats)
   end
 
-  def initialize(type, distance: nil, angle: nil, location: nil, time_seconds: nil, time_beats: nil)
+  def initialize(type, distance: nil, angle: nil, location: nil, time_seconds: nil, time_beats: nil, &on_change)
     raise ArgumentError, "distance and angle are incompatible with location" if location && (!distance.nil? || !angle.nil?)
     raise ArgumentError, "time_seconds is incompatible with time_beats" if !time_seconds.nil? && !time_beats.nil?
     raise TypeError, "location must be a Location" if location && !location.is_a?(Location)
@@ -124,7 +184,8 @@ class TipPoint
     @type = type.to_sym
     @distance = distance&.to_f
     @angle = angle.nil? ? nil : SviberMacroInternals.angle(angle)
-    @location = location
+    @on_change = on_change
+    @location = bind_location(location)
     @time_seconds = time_seconds&.to_f
     @time_beats = time_beats.nil? ? nil : SviberMacroInternals.rational(time_beats)
   end
@@ -139,28 +200,42 @@ class TipPoint
     raise TypeError, "distance must be numeric" if value && !value.is_a?(Numeric)
     @distance = value.nil? ? nil : value.to_f
     @location = nil unless value.nil?
+    @on_change&.call(self)
   end
 
   def angle=(value)
     @angle = value.nil? ? nil : SviberMacroInternals.angle(value)
     @location = nil unless value.nil?
+    @on_change&.call(self)
   end
 
   def location=(value)
     raise TypeError, "location must be a Location" if value && !value.is_a?(Location)
-    @location = value
+    @location = bind_location(value)
     @distance = @angle = nil if value
+    @on_change&.call(self)
   end
 
   def time_seconds=(value)
     raise TypeError, "time_seconds must be numeric" if value && !value.is_a?(Numeric)
     @time_seconds = value.nil? ? nil : value.to_f
     @time_beats = nil unless value.nil?
+    @on_change&.call(self)
   end
 
   def time_beats=(value)
     @time_beats = value.nil? ? nil : SviberMacroInternals.rational(value)
     @time_seconds = nil unless value.nil?
+    @on_change&.call(self)
+  end
+
+  private
+
+  def bind_location(value)
+    return value unless value && @on_change
+    location = value.dup
+    location.instance_variable_set(:@on_change, ->(item) { @on_change.call(self) if item.equal?(@location) })
+    location
   end
 end
 
@@ -177,7 +252,7 @@ class BpmChange
       allocate.tap { |item| item.instance_variable_set(:@raw, raw) }
     end
 
-    def list = SviberMacroInternals.timing["bpmChanges"].map { |raw| wrap(raw) }
+    def list = SviberMacroInternals::RecordList.new(SviberMacroInternals.timing["bpmChanges"], BpmChange)
   end
 
   def time = SviberMacroInternals.rational_data(record["time"])
@@ -211,7 +286,7 @@ class BarLine
       allocate.tap { |item| item.instance_variable_set(:@raw, raw) }
     end
 
-    def list = SviberMacroInternals.timing["barLines"].map { |raw| wrap(raw) }
+    def list = SviberMacroInternals::RecordList.new(SviberMacroInternals.timing["barLines"], BarLine)
   end
 
   def time = SviberMacroInternals.rational_data(record["time"])
@@ -249,7 +324,7 @@ class Channel
 
     def get_by_id(id) = wrap(SviberMacroInternals.find("channel", id))
     def current = get_by_id(SviberMacroInternals.editor["currentChannel"])
-    def list = SviberMacroInternals.channels.map { |raw| wrap(raw) }
+    def list = SviberMacroInternals::RecordList.new(SviberMacroInternals.channels, Channel)
 
     def tip_point_switch(time, map)
       images = list.map do |channel|
@@ -297,7 +372,20 @@ class Channel
 
   def events
     channel_id = id
-    SviberMacroInternals.events.filter { |item| item["type"] != "group" && item["channel"] == channel_id }.map { |item| Event.wrap(item) }
+    events = SviberMacroInternals.events
+    members = events.select { |item| item["type"] != "group" && item["channel"] == channel_id }
+    SviberMacroInternals::RecordList.new(members, Event) do |updated|
+      raise ArgumentError, "groups do not have channels" if updated.any? { |item| item["type"] == "group" }
+      updated.each { |item| item["channel"] = channel_id }
+      index = 0
+      events.map! do |item|
+        next item unless item["channel"] == channel_id
+        index += 1
+        updated[index - 1]
+      end
+      events.compact!
+      events.concat(updated.drop(index))
+    end
   end
 
   def delete
@@ -1226,7 +1314,7 @@ class Snappee
 
     def get_by_id(id) = wrap(SviberMacroInternals.find("snappee", id))
     def selected = wrap(SviberMacroInternals.snappees.find { |item| item["selected"] })
-    def list = SviberMacroInternals.snappees.map { |raw| wrap(raw) }
+    def list = SviberMacroInternals::RecordList.new(SviberMacroInternals.snappees, Snappee)
 
     def deselect
       SviberMacroInternals.snappees.each { |item| item["selected"] = false }
@@ -1500,8 +1588,14 @@ class Event
       wrapper.allocate.tap { |item| item.instance_variable_set(:@raw, raw) }
     end
 
-    def list = SviberMacroInternals.events.map { |raw| wrap(raw) }
-    def selection = SviberMacroInternals.all_events.select { |item| item["selected"] }.map { |raw| wrap(raw) }
+    def list = SviberMacroInternals::RecordList.new(SviberMacroInternals.events, Event)
+    def selection
+      selected = SviberMacroInternals.all_events.select { |item| item["selected"] }
+      SviberMacroInternals::RecordList.new(selected, Event) do |updated|
+        selected.each { |item| item["selected"] = false }
+        updated.each { |item| item["selected"] = true }
+      end
+    end
   end
 
   def type = SviberMacroInternals::RUBY_EVENT_TYPES.fetch(record["type"], record["type"].to_sym)
@@ -1553,14 +1647,14 @@ class Event
 
   def location
     raise RuntimeError, "#{type} events do not have a location" unless movable?
-    location_for(record)
+    location_for(record) { |value| self.location = value }
   end
 
   def location=(value)
     raise RuntimeError, "#{type} events do not have a location" unless movable?
     raise TypeError, "location must be a Location" unless value.is_a?(Location)
     raw = record
-    before = location.pos
+    before = location_for(raw).pos
     after = value.pos
     if group?
       SviberMacroInternals.descendants(raw).each do |child|
@@ -1575,7 +1669,7 @@ class Event
 
   def anchor
     raise RuntimeError, "anchor is only valid for groups" unless group?
-    location_for(record)
+    location_for(record) { |value| self.anchor = value }
   end
 
   def anchor=(value)
@@ -1665,7 +1759,15 @@ class Event
 
   def events
     raise RuntimeError, "only groups have events" unless group?
-    record.fetch("events", []).map { |item| Event.wrap(item) }
+    parent = record
+    children = parent.fetch("events")
+    SviberMacroInternals::RecordList.new(children, Event) do |updated|
+      added = updated - children
+      if added.any? { |item| item.equal?(parent) || SviberMacroInternals.descendants(item).include?(parent) }
+        raise ArgumentError, "a group cannot contain itself"
+      end
+      added.each { |item| SviberMacroInternals.detach_event(item) }
+    end
   end
 
   def color
@@ -1694,7 +1796,9 @@ class Event
                  distance: absolute ? nil : raw["tipPointSpawnDistance"],
                  angle: absolute ? nil : raw["tipPointSpawnAngle"],
                  time_seconds: raw["tipPointSpawnTimeBeats"] ? nil : raw["tipPointSpawnTime"],
-                 time_beats: raw["tipPointSpawnTimeBeats"] ? SviberMacroInternals.rational_data(raw["tipPointSpawnTime"]) : nil)
+                 time_beats: raw["tipPointSpawnTimeBeats"] ? SviberMacroInternals.rational_data(raw["tipPointSpawnTime"]) : nil) do |value|
+      self.tip_point = value
+    end
   end
 
   def tip_point=(value)
@@ -1719,12 +1823,12 @@ class Event
 
   def record = SviberMacroInternals.ensure_alive(self, "Event")
 
-  def location_for(raw)
-    return Location.new(raw.fetch("x", 0), raw.fetch("y", 0)) unless raw["attached"]
+  def location_for(raw, &on_change)
+    return Location.new(raw.fetch("x", 0), raw.fetch("y", 0), &on_change) unless raw["attached"]
     target = Snappee.get_by_id(raw["snappee"])
     raise RuntimeError, "attached snappee does not exist" unless target
     point = raw.fetch("snapPoint", 0)
-    point.is_a?(Array) ? Location.new(target, *point) : Location.new(target, point)
+    Location.new(target, *Array(point), &on_change)
   end
 end
 
@@ -1840,7 +1944,7 @@ module Chart
     def current_channel = Channel.current
     def snappees = Snappee.list
     def selected_snappee = Snappee.selected
-    def clips = SviberMacroInternals.clips.map { |raw| Clip.wrap(raw) }
+    def clips = SviberMacroInternals::RecordList.new(SviberMacroInternals.clips, Clip)
     def events = Event.list
     def selected_events = Event.selection
     def offset = SviberMacroInternals.timing.fetch("offset", 0)
@@ -1929,8 +2033,7 @@ def g(events_or_color = nil, color = nil, &block)
     raise TypeError, "events must be an Array" unless events_or_color.is_a?(Array)
     children = events_or_color.map { |item| SviberMacroInternals.ensure_alive(item, "Event") }
   end
-  children.each { |item| SviberMacroInternals.detach_event(item) }
-  Group.create(:group, events: children, color: color || "#ff9d3d")
+  Group.create(:group, events: children.map { |item| Event.wrap(item) }, color: color || "#ff9d3d")
 end
 
 def copy(events)

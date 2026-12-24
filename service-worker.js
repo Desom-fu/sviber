@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_VERSION = "sviber-v0190600";
+const CACHE_VERSION = "sviber-v0190700";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const APP_SHELL = [
@@ -85,6 +85,7 @@ const APP_SHELL = [
 	"./js/core/tip-point-track.js",
 	"./js/macro/macro-layout.js",
 	"./js/platform/window-bounds.js",
+	"./js/readme/readme-document.js",
 	"./js/readme/readme.js",
 	"./js/render/timeline-markers.js",
 	"./readme.html",

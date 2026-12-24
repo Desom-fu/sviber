@@ -199,3 +199,50 @@ test("macro geometry, tip-point serialization, relative copy, and deletion are e
 	assert.deepEqual(serializedClip.data.events[0].time, [0, 0, 1]);
 	assert.equal(serializedClip.data.events[0].channel, 0);
 });
+
+test("macro collection and nested value edits update the serializable chart", async () => {
+	const { createSviberMacroApi } = await import("../js/macro/macro-api.js");
+	const { globals, state } = createSviberMacroApi({
+		channels: [{ id: 0, name: "Main" }],
+		editor: { currentChannel: 0, currentTime: [0, 0, 1] },
+	});
+	const { BarLine, BpmChange, Chart, TipPoint, g, l, t } = globals;
+	new BpmChange(1, 150);
+	new BpmChange(2, 160);
+	assert.equal(Chart.bpmChanges.splice(0, 1)[0].bpm, 150);
+	Chart.bpmChanges.clear();
+	assert.deepEqual(state.timing.bpmChanges, []);
+	new BarLine(1);
+	new BarLine(2);
+	Chart.barLines.reverse();
+	assert.deepEqual(state.timing.barLines.map(item => item.time[0]), [2, 1]);
+	Chart.barLines.length = 0;
+	assert.deepEqual(state.timing.barLines, []);
+
+	const note = t(l(2, 3));
+	note.location.x = 4;
+	note.time[0] = 5;
+	note.tipPoint = TipPoint.chain({ location: l(6, 7), timeBeats: 1 });
+	note.tipPoint.location.y = 8;
+	note.tp.timeBeats[0] = 3;
+	assert.equal(state.events[0].x, 4);
+	assert.equal(state.events[0].time[0], 5);
+	assert.equal(state.events[0].tipPointSpawnY, 8);
+	assert.deepEqual(state.events[0].tipPointSpawnTime, [3, 0, 1]);
+	const group = g([note], 0xff0000);
+	group.location.x += 10;
+	group.anchor.y = 7;
+	assert.equal(group.events[0].location.x, 14);
+	assert.equal(group.events[0].location.y, 3);
+	t(l(0, 0));
+	Chart.selectedEvents.clear();
+	assert.equal(Chart.selectedEvents.length, 0);
+	Chart.currentChannel.events.clear();
+	assert.equal(Chart.events.length, 1);
+	group.events.push(t(l(1, 1)));
+	assert.equal(Chart.events.length, 1);
+	assert.equal(group.events.length, 2);
+	assert.throws(() => group.events.push(group), /cannot contain itself/);
+	group.events.clear();
+	assert.deepEqual(structuredClone(state).events[0].events, []);
+});

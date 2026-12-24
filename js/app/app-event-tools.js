@@ -110,6 +110,7 @@ class EventToolsTrait {
 			return;
 		}
 		this.creationMode = nextMode;
+		this.stage?.refreshCreationPreview?.(this.model);
 		this._refreshLightweight?.({ rebuildIndex: false, skipInspector: true, skipHistory: true });
 	}
 
@@ -209,7 +210,11 @@ class EventToolsTrait {
 		if (!allowsOutOfBounds(this.model)) {
 			position = clampPointToChartBounds(preview);
 		}
-		if (preview.snappeeId != null && pointAllowed(this.model, preview)) {
+		if (
+			preview.snappeeId != null &&
+			this.model.snappees.some(item => item.id === preview.snappeeId && item.active !== false) &&
+			pointAllowed(this.model, preview)
+		) {
 			overrides.attached = true;
 			overrides.snappee = preview.snappeeId;
 			overrides.snapPoint = deepClone(preview.snapPoint);

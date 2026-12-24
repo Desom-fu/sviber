@@ -159,6 +159,34 @@ export class TipPoint {
 	}
 }
 
+// Locations, tip points and beat tuples are decoded values. Route edits back
+// through the owning setter so group translations and validation still apply.
+export function editableValue(value, commit) {
+	return new Proxy(value, {
+		get(target, key, receiver) {
+			const field = Reflect.get(target, key);
+			if (key === "attach" || key === "detach") {
+				return () => {
+					field.call(target);
+					commit(target);
+					return receiver;
+				};
+			}
+			if ((key === "location" || key === "timeBeats") && field) {
+				return editableValue(field, () => commit(target));
+			}
+			return field;
+		},
+		set(target, key, next) {
+			const changed = Reflect.set(target, key, next);
+			if (changed) {
+				commit(target);
+			}
+			return changed;
+		},
+	});
+}
+
 export function installLocationApi(ctx) {
 	ctx.Location = extend(ctx, Location);
 	ctx.TipPoint = TipPoint;

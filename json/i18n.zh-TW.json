@@ -1105,6 +1105,8 @@
   "readme.menu.paste": "貼上",
   "readme.menu.togglePreview": "切換預覽",
   "readme.menu.resetLayout": "重設為預設",
+  "readme.discard": "放棄關卡說明檔案中未儲存的變更嗎？",
+  "readme.saveFailed": "無法儲存關卡說明檔案。{message}",
   "readme.form.filename": "檔名",
   "command.events.activate": "啟用",
   "command.events.activate.hint": "啟用所有選取事件；停用的事件不會出現在主編輯區與捲軸中",

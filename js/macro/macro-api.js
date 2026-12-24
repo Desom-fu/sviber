@@ -46,6 +46,7 @@ function createMacroContext(state, output) {
 
 function bindStateHelpers(ctx) {
 	ctx.rawOf = value => rawOf(ctx, value);
+	ctx.recordList = (records, type, wrap, commit) => recordList(ctx, records, type, wrap, commit);
 	ctx.collection = key => collectionOf(ctx, key);
 	ctx.nextId = key => nextId(ctx, key);
 	ctx.resolveId = value => Number(ctx.rawOf(value)?.id ?? value);
@@ -57,6 +58,62 @@ function bindStateHelpers(ctx) {
 	ctx.remove = (key, value) => removeItem(ctx, key, value);
 	ctx.setTime = value => setTime(ctx, value);
 	ctx.setCurrentChannel = value => setCurrentChannel(ctx, value);
+}
+
+const ARRAY_MUTATORS = new Set(["pop", "push", "shift", "unshift", "splice", "sort", "reverse", "copyWithin", "fill"]);
+
+// The chart must stay structured-cloneable. Expose wrappers only on reads and
+// put the original records back on writes, including splice, sort and reverse.
+function recordList(ctx, records, Type, wrap, commit) {
+	const wrappers = new WeakMap();
+	const indexKey = key => typeof key === "string" && /^(0|[1-9]\d*)$/.test(key);
+	const view = new Proxy(records, {
+		get(target, key, receiver) {
+			if (key === "clear") {
+				return () => {
+					view.length = 0;
+				};
+			}
+			const value = Reflect.get(target, key, receiver);
+			if (indexKey(key) && value) {
+				if (!wrappers.has(value)) {
+					wrappers.set(value, wrap(value));
+				}
+				return wrappers.get(value);
+			}
+			// A filtered view needs the complete result, not intermediate array moves.
+			if (commit && ARRAY_MUTATORS.has(key)) {
+				return (...args) => {
+					const items = Array.from(view);
+					const result = items[key](...args);
+					const updated = items.map(unwrap);
+					target.length = 0;
+					for (const item of updated) {
+						target.push(item);
+					}
+					commit(target);
+					return result === items ? view : result;
+				};
+			}
+			return value;
+		},
+		set(target, key, value) {
+			const ok = Reflect.set(target, key, indexKey(key) ? unwrap(value) : value);
+			commit?.(target);
+			return ok;
+		},
+	});
+
+	function unwrap(value) {
+		const raw = ctx.wrapperRecords.get(value);
+		if (!(value instanceof Type) || !raw || raw.__deleted) {
+			throw new TypeError(`Expected a live ${Type.name}`);
+		}
+		wrappers.set(raw, value);
+		return raw;
+	}
+
+	return view;
 }
 
 function rawOf(ctx, value) {

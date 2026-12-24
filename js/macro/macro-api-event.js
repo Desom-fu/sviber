@@ -11,7 +11,7 @@ import {
 	normalizeColor,
 	subBeat,
 } from "./macro-api-math.js";
-import { POSITION_FIELDS, tipPointFields } from "./macro-api-location.js";
+import { POSITION_FIELDS, editableValue, tipPointFields } from "./macro-api-location.js";
 
 export const EVENT_TYPES = new Set([
 	"tap",
@@ -182,7 +182,9 @@ export class Event {
 
 	get location() {
 		this.assertMovable();
-		return api(this).rawLocation(alive(this));
+		return editableValue(api(this).rawLocation(alive(this)), value => {
+			this.location = value;
+		});
 	}
 
 	set location(value) {
@@ -191,7 +193,9 @@ export class Event {
 
 	get anchor() {
 		assertGroupField(this, "anchor is only valid for groups");
-		return api(this).rawLocation(alive(this));
+		return editableValue(api(this).rawLocation(alive(this)), value => {
+			this.anchor = value;
+		});
 	}
 
 	set anchor(value) {
@@ -217,7 +221,9 @@ export class Event {
 	}
 
 	get time() {
-		return readEventTime(api(this), this);
+		return editableValue(readEventTime(api(this), this), value => {
+			this.time = value;
+		});
 	}
 
 	set time(value) {
@@ -225,7 +231,9 @@ export class Event {
 	}
 
 	get duration() {
-		return readEventDuration(this);
+		return editableValue(readEventDuration(this), value => {
+			this.duration = value;
+		});
 	}
 
 	set duration(value) {
@@ -233,7 +241,9 @@ export class Event {
 	}
 
 	get endTime() {
-		return readEventEndTime(this);
+		return editableValue(readEventEndTime(this), value => {
+			this.endTime = value;
+		});
 	}
 
 	set endTime(value) {
@@ -250,7 +260,23 @@ export class Event {
 
 	get events() {
 		assertGroupField(this, "only groups have events");
-		return (alive(this).events || []).map(api(this).wrapEventClass);
+		const ctx = api(this);
+		const parent = alive(this);
+		const children = parent.events;
+		return ctx.recordList(children.slice(), ctx.Event, ctx.wrapEventClass, updated => {
+			const previous = new Set(children);
+			const added = updated.filter(item => !previous.has(item));
+			if (added.some(item => item === parent || ctx.rawEventsFrom(item).includes(parent))) {
+				throw new Error("a group cannot contain itself");
+			}
+			for (const item of added) {
+				ctx.detachEvent(item);
+			}
+			children.length = 0;
+			for (const item of updated) {
+				children.push(item);
+			}
+		});
 	}
 
 	get color() {
@@ -263,7 +289,9 @@ export class Event {
 	}
 
 	get tipPoint() {
-		return readEventTipPoint(api(this), this);
+		return editableValue(readEventTipPoint(api(this), this), value => {
+			this.tipPoint = value;
+		});
 	}
 
 	set tipPoint(value) {
@@ -288,15 +316,18 @@ export class Event {
 
 	static get list() {
 		const ctx = api(this);
-		return ctx.state.events.map(ctx.wrapEventClass);
+		return ctx.recordList(ctx.state.events, ctx.Event, ctx.wrapEventClass);
 	}
 
 	static get selection() {
 		const ctx = api(this);
-		return ctx
-			.rawEvents()
-			.filter(item => item.selected)
-			.map(ctx.wrapEventClass);
+		const selected = ctx.rawEvents().filter(item => item.selected);
+		return ctx.recordList(selected, ctx.Event, ctx.wrapEventClass, updated => {
+			const members = new Set(updated);
+			for (const event of ctx.rawEvents()) {
+				event.selected = members.has(event);
+			}
+		});
 	}
 }
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { withEventTools } from "../js/app/app-event-tools.js";
 import { withEventEditing } from "../js/app/app-event-editing.js";
 import { ChartModel } from "../js/core/chart-model.js";
 import { EVENT_EDITING_MODULES, STAGE_INTERACTION_MODULES, readSources } from "./module-source.mjs";
@@ -316,4 +317,33 @@ test("main editor progress bar registers a low-priority seek target", async () =
 			delete globalThis.document;
 		}
 	}
+});
+
+test("reentering insertion mode resolves the last pointer position against active snappees", () => {
+	const App = withEventTools(withEventEditing(class {}));
+	const app = new App();
+	app.cancelFreeTransform = app.cancelPreview = () => {};
+	app.model = ChartModel.createDefault({
+		snappees: [{
+			id: 1, type: "rectangularMesh", active: true,
+			topLeftX: -10, topLeftY: 10, bottomRightX: 10, bottomRightY: -10,
+			horizontalTiles: 2, verticalTiles: 2,
+		}],
+	});
+	const stage = new StagePointerTrait();
+	app.stage = stage;
+	stage.state = app.model;
+	stage.callbacks = {};
+	stage.surface = { width: 200, height: 100 };
+	stage._mapping = () => ({ toChart: point => point });
+	app.chooseEventTool("tap");
+	stage._previewAt({ x: 2, y: 1 });
+	assert.equal(stage.creationPreview.snappeeId, 1);
+	app.exitCreationModes();
+	app.model.snappees[0].active = false;
+	app.chooseEventTool("tap");
+	assert.deepEqual(stage.creationPreview, { x: 2, y: 1 });
+	app.model.snappees[0].active = true;
+	app.chooseEventTool("hold");
+	assert.equal(stage.creationPreview.snappeeId, 1);
 });

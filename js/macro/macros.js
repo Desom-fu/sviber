@@ -130,8 +130,10 @@ function writeGlobal() {
 	);
 	try {
 		localStorage.setItem(GLOBAL_KEY, JSON.stringify(value));
+		return true;
 	} catch {
 		appendConsole(t("error.globalStore"), "error");
+		return false;
 	}
 }
 
@@ -326,8 +328,8 @@ function markDirty() {
 	if (!tab || tab.loading || !tabIsEditable(tab)) {
 		return;
 	}
-	tab.macro.content = getEditorValue();
-	tab.dirty = true;
+	tab.draft = getEditorValue();
+	tab.dirty = tab.draft !== tab.macro.content;
 	renderTabs();
 }
 
@@ -389,12 +391,9 @@ function activateTab(key) {
 	if (!tab) {
 		return;
 	}
-	if (activeKey && openTabs.has(activeKey)) {
-		openTabs.get(activeKey).macro.content = getEditorValue();
-	}
 	activeKey = key;
 	tab.loading = true;
-	setEditorValue(tab.macro.content);
+	setEditorValue(tab.draft);
 	if (editorReady) {
 		globalThis.monaco?.editor.setModelLanguage(
 			editor.getModel(),
@@ -402,9 +401,7 @@ function activateTab(key) {
 		);
 		editor.layout();
 	}
-	queueMicrotask(() => {
-		tab.loading = false;
-	});
+	tab.loading = false;
 	renderTabs();
 	renderList();
 	refreshReadOnlyState();
@@ -413,7 +410,7 @@ function activateTab(key) {
 function openMacro(macro) {
 	const key = macroKey(macro);
 	if (!openTabs.has(key)) {
-		openTabs.set(key, { macro, dirty: false, loading: false });
+		openTabs.set(key, { macro, draft: macro.content, dirty: false, loading: false });
 	}
 	activateTab(key);
 }
@@ -428,14 +425,14 @@ function closeTab(key, force = false) {
 	}
 	openTabs.delete(key);
 	if (activeKey === key) {
-		activeKey = openTabs.keys().next().value || null;
-		if (activeKey) {
-			activateTab(activeKey);
-		} else {
-			setEditorValue("");
-			renderTabs();
+		activeKey = null;
+		if (openTabs.size) {
+			activateTab(openTabs.keys().next().value);
+			return;
 		}
+		setEditorValue("");
 	}
+	renderTabs();
 	renderList();
 	refreshReadOnlyState();
 }
@@ -474,9 +471,14 @@ async function saveTab(tab) {
 		appendConsole(t("error.readOnly"), "error");
 		return false;
 	}
-	tab.macro.content = getEditorValue();
+	const content = tab.draft;
 	if (tab.macro.type === "global") {
-		writeGlobal();
+		const previous = tab.macro.content;
+		tab.macro.content = content;
+		if (!writeGlobal()) {
+			tab.macro.content = previous;
+			return false;
+		}
 	} else {
 		if (!projectAvailable) {
 			appendConsole(t("error.projectUnavailable"), "error");
@@ -484,14 +486,15 @@ async function saveTab(tab) {
 		}
 		const result = await request("sviber-macro-project-write", {
 			filename: tab.macro.filename || macroFilename(tab.macro.name, tab.macro.language),
-			text: tab.macro.content,
+			text: content,
 		});
 		if (!result.ok) {
 			appendConsole(t("error.saveProject"), "error");
 			return false;
 		}
+		tab.macro.content = content;
 	}
-	tab.dirty = false;
+	tab.dirty = tab.draft !== tab.macro.content;
 	renderTabs();
 	renderList();
 	return true;
@@ -726,7 +729,7 @@ async function runMacro() {
 		appendConsole(t("error.noMacro"), "error");
 		return;
 	}
-	tab.macro.content = getEditorValue();
+	const code = tab.draft;
 	const stateResult = await request("sviber-macro-state-request");
 	setReadOnlyState(stateResult.readOnly);
 	if (readOnly) {
@@ -774,7 +777,7 @@ async function runMacro() {
 				frame.contentWindow.postMessage(
 					{
 						type: "run",
-						code: tab.macro.content,
+						code,
 						state: stateResult.state,
 						language: tab.macro.language,
 						...rubyResources,
@@ -859,6 +862,18 @@ function installMenus() {
 			void actions[button.dataset.action]?.();
 		}),
 	);
+	// Monaco binds F8 to marker navigation and consumes the bubbling key event.
+	document.addEventListener("keydown", event => {
+		if (event.key !== "F8" || elements.dialog?.open) {
+			return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+		if (!readOnly && !event.repeat) {
+			closeMenus();
+			void runMacro();
+		}
+	}, true);
 	document.addEventListener("keydown", event => {
 		if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1) {
 			const root = [...document.querySelectorAll(".menu-root")].find(item => {
@@ -873,12 +888,6 @@ function installMenus() {
 		}
 		if (event.key === "Escape") {
 			closeMenus();
-		}
-		if (event.key === "F8") {
-			event.preventDefault();
-			if (!readOnly) {
-				void runMacro();
-			}
 		}
 		if (event.ctrlKey && event.key.toLowerCase() === "s") {
 			event.preventDefault();

@@ -1105,6 +1105,8 @@
   "readme.menu.paste": "Paste",
   "readme.menu.togglePreview": "Toggle preview",
   "readme.menu.resetLayout": "Reset to default",
+  "readme.discard": "Discard unsaved changes to the level readme files?",
+  "readme.saveFailed": "Could not save the readme file. {message}",
   "readme.form.filename": "Filename",
   "command.events.activate": "Activate",
   "command.events.activate.hint": "Activate all selected events; inactive events leave the main field and the scroll view",

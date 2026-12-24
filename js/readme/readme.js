@@ -1,7 +1,9 @@
 import { MESSAGES, SUPPORTED_LANGUAGES, normalizeLanguage } from "../ui/i18n.js";
 import { loadMonaco } from "../macro/macro-monaco-loader.js";
-import { needsDisplayTextFile } from "../platform/platform-file-kinds.js";
+import { FileManager, needsDisplayTextFile } from "../platform/platform.js";
+import { rememberNwWindow } from "../platform/window-bounds.js";
 import { DEFAULT_PREFERENCES, loadPreferences, storePreferences } from "../app/app-helpers.js";
+import { ReadmeDocument } from "./readme-document.js";
 import { appendMnemonic } from "../ui/ui-shared.js";
 
 function preferredLanguage() {
@@ -42,22 +44,25 @@ function applyLocale() {
 	}
 }
 
-function request(type, payload = {}) {
-	return new Promise(resolve => {
-		if (!window.opener) {
-			resolve({ ok: false });
-			return;
+const project = new FileManager();
+project.restoreLocalSourceContext({ projectPath: decodeURIComponent(location.hash.slice(1)) });
+
+function hasChanges() {
+	return [...files.values()].some(record => record.dirty);
+}
+
+function guardClose() {
+	let closing = false;
+	const popup = globalThis.nw?.Window?.get?.();
+	rememberNwWindow("readme", popup, { width: 1180, height: 820 }, () => {
+		closing = !hasChanges() || window.confirm(t("discard"));
+		return closing;
+	});
+	window.addEventListener("beforeunload", event => {
+		if (!closing && hasChanges()) {
+			event.preventDefault();
+			event.returnValue = true;
 		}
-		const requestId = `${Date.now()}-${Math.random()}`;
-		const onMessage = event => {
-			if (event.source !== window.opener || event.data?.requestId !== requestId) {
-				return;
-			}
-			window.removeEventListener("message", onMessage);
-			resolve(event.data);
-		};
-		window.addEventListener("message", onMessage);
-		window.opener.postMessage({ type, requestId, ...payload }, "*");
 	});
 }
 
@@ -100,38 +105,31 @@ function renderPreview() {
 }
 
 function openFile(name) {
-	if (active && editor) {
-		const record = files.get(active);
-		if (record) {
-			record.text = editor.getValue();
-		}
-	}
+	// setValue fires the same change notification as an edit.
+	active = null;
+	editor.setValue(files.get(name).text);
 	active = name;
-	const record = files.get(name);
-	if (editor && record) {
-		editor.setValue(record.text);
-	}
 	renderList();
 	renderPreview();
 }
 
 async function loadFiles() {
-	const result = await request("sviber-readme-list");
-	for (const name of result.files || []) {
-		const read = await request("sviber-readme-read", { filename: name });
-		files.set(name, { text: read.text || "", dirty: false });
+	for (const name of await project.listReadmeFiles()) {
+		const text = await project.readProjectText(name);
+		if (text != null) {
+			files.set(name, new ReadmeDocument(name, text));
+		}
 	}
 	if (!files.size) {
-		files.set("README.md", { text: "", dirty: false });
+		files.set("README.md", new ReadmeDocument("README.md"));
 	}
-	openFile([...files.keys()][0]);
+	openFile(files.keys().next().value);
 }
 
 function markDirty() {
 	const record = files.get(active);
-	if (record && editor) {
+	if (record) {
 		record.text = editor.getValue();
-		record.dirty = true;
 		renderList();
 		renderPreview();
 	}
@@ -142,17 +140,17 @@ async function saveActive() {
 	if (!record) {
 		return;
 	}
-	record.text = editor?.getValue?.() ?? record.text;
-	const result = await request("sviber-readme-write", { filename: active, text: record.text });
-	if (result.ok) {
-		record.dirty = false;
+	try {
+		await record.save(project);
 		renderList();
+	} catch (error) {
+		window.alert(t("saveFailed").replace("{message}", error.message));
 	}
 }
 
 function promptName(initial) {
 	const name = window.prompt(t("form.filename"), initial);
-	if (!name || !needsDisplayTextFile(name)) {
+	if (!name || /[\\/]/.test(name) || files.has(name) || !needsDisplayTextFile(name)) {
 		return null;
 	}
 	return name;
@@ -191,7 +189,9 @@ function bindMenus() {
 		if (action === "new") {
 			const name = promptName(files.has("README.md") ? "" : "README.md");
 			if (name) {
-				files.set(name, { text: "", dirty: true });
+				const record = new ReadmeDocument(name);
+				record.savedName = null;
+				files.set(name, record);
 				openFile(name);
 			}
 		} else if (action === "save") {
@@ -200,10 +200,10 @@ function bindMenus() {
 			const name = promptName(active);
 			if (name && name !== active) {
 				const record = files.get(active);
+				record.name = name;
 				files.delete(active);
 				files.set(name, record);
-				active = name;
-				renderList();
+				openFile(name);
 			}
 		} else if (action === "toggle-preview") {
 			if (!isMarkdown(active)) {
@@ -287,7 +287,7 @@ window.addEventListener("sviber-theme-change", event => {
 });
 
 applyLocale();
-bindMenus();
+guardClose();
 applyLayout();
 await loadPreviewLibraries();
 const monaco = await loadMonaco(LANGUAGE);
@@ -299,3 +299,4 @@ editor = monaco.editor.create(document.getElementById("readme-editor"), {
 });
 editor.onDidChangeModelContent(markDirty);
 await loadFiles();
+bindMenus();

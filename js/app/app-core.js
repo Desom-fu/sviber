@@ -40,7 +40,6 @@ import {
 } from "./app-helpers.js";
 import { rememberNwWindow } from "../platform/window-bounds.js";
 import { handleMacroMessage } from "./app-macro-bridge.js";
-import { handleReadmeMessage } from "./app-readme-editor.js";
 import { LiveHosting } from "../platform/live-hosting.js";
 import { withDifficultyState } from "./app-difficulty-state.js";
 import { withProjectState } from "./app-project-state.js";
@@ -139,7 +138,6 @@ export class SviberAppCore extends CoreShell {
 		this.autosave = new AutosaveManager();
 		this.macroWindow = null;
 		this.macroMessageHandler = event => void handleMacroMessage(this, event);
-		this.readmeMessageHandler = event => void handleReadmeMessage(this, event);
 		this.fullscreen = false;
 		this.liveHosting = new LiveHosting({
 			address: this.preferences.liveHostingAddress,
@@ -318,7 +316,6 @@ export class SviberAppCore extends CoreShell {
 		this._bindFileDrop?.();
 		this.applyLayoutPreferences?.();
 		window.addEventListener("message", this.macroMessageHandler);
-		window.addEventListener("message", this.readmeMessageHandler);
 		await Promise.all([this.timeline.surface.ready, this.stage.surface.ready, this.scrollView.surface.ready]);
 		this.refreshNow();
 		document.getElementById("app").setAttribute("aria-busy", "false");
@@ -723,7 +720,6 @@ export class SviberAppCore extends CoreShell {
 		document.removeEventListener("keyup", this.boundSpaceKeyUp, true);
 		document.removeEventListener("fullscreenchange", this.boundFullscreenChange);
 		window.removeEventListener("message", this.macroMessageHandler);
-		window.removeEventListener("message", this.readmeMessageHandler);
 		cancelAnimationFrame(this.statusUpdateFrame);
 	}
 }
