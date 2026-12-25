@@ -278,30 +278,34 @@ class OpenSaveTrait {
 		}
 	}
 
+	async setChartMedia(file, kind, record, options) {
+		const music = kind === "music";
+		const fallback = music ? "music" : "cover";
+		const asset = record && globalThis.nw ? await this.files.ensureProjectAsset(file, fallback) : null;
+		const reference = String(options.reference || asset?.filename || this.files.assetReference(file));
+		this.files.rememberAsset(reference, file, kind);
+		if (music) {
+			this.projectMusic = reference;
+		} else {
+			this.projectImage = reference;
+		}
+		this.syncProjectSharedFields();
+		this.syncProjectHistorySharedFields({ metadata: false });
+		if (record) {
+			if (asset?.copied) {
+				this.projectDirty = true;
+			}
+			this.updateDirty();
+		}
+	}
+
 	async loadMusic(file, record = true, options = {}) {
 		if (!file) {
 			return;
 		}
 		try {
 			await this.audio.load(file);
-			const copiedReference =
-				record && globalThis.nw ? await this.files.copyAssetIntoProject(file, "music") : "";
-			const reference = String(options.reference || copiedReference || this.files.assetReference(file));
-			this.files.rememberAsset(reference, file, "music");
-			this.projectMusic = reference;
-			this.syncProjectSharedFields();
-			this.syncProjectHistorySharedFields({ metadata: false });
-			if (record) {
-				this.model.editor.visibleRangeBeginning = Math.min(0, this.model.timing.offset);
-				this.model.editor.visibleRangeEnd = Math.min(
-					this.audio.duration,
-					this.model.editor.visibleRangeBeginning + 10,
-				);
-			}
-			if (record) {
-				this.projectDirty = true;
-				this.updateDirty();
-			}
+			await this.setChartMedia(file, "music", record, options);
 			this.toast.show("toast.musicLoaded");
 			this._refreshLightweight?.({ rebuildIndex: false, skipCommands: true });
 		} catch (error) {
@@ -316,17 +320,7 @@ class OpenSaveTrait {
 		}
 		try {
 			await this.decodeBackground(file);
-			const copiedReference =
-				record && globalThis.nw ? await this.files.copyAssetIntoProject(file, "cover") : "";
-			const reference = String(options.reference || copiedReference || this.files.assetReference(file));
-			this.files.rememberAsset(reference, file, "image");
-			this.projectImage = reference;
-			this.syncProjectSharedFields();
-			this.syncProjectHistorySharedFields({ metadata: false });
-			if (record) {
-				this.projectDirty = true;
-				this.updateDirty();
-			}
+			await this.setChartMedia(file, "image", record, options);
 			this.toast.show("toast.backgroundLoaded");
 			this._refreshLightweight?.({ rebuildIndex: false, skipCommands: true });
 		} catch (error) {

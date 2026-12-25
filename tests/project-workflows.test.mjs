@@ -531,3 +531,66 @@ test("the loading overlay stays up until every nested open finished", () => {
 		globalThis.document = previousDocument;
 	}
 });
+
+test("selecting project media changes only the active chart and preserves the visible range", async t => {
+	const root = await mkdtemp(path.join(os.tmpdir(), "sviber-media-"));
+	const directory = path.join(root, "project");
+	const previousNw = globalThis.nw;
+	t.after(async () => {
+		if (previousNw === undefined) {
+			delete globalThis.nw;
+		} else {
+			globalThis.nw = previousNw;
+		}
+		await rm(root, { recursive: true, force: true });
+	});
+	globalThis.nw = { require: createRequire(import.meta.url) };
+	await mkdir(directory);
+	await writeFile(path.join(directory, "song.ogg"), "existing music");
+	await writeFile(path.join(directory, "art.png"), "existing cover");
+	await writeFile(path.join(root, "song.ogg"), "outside music");
+
+	const app = Object.create(withFileWorkflows(SviberAppCore).prototype);
+	app.files = new FileManager();
+	app.files.projectPath = directory;
+	app.editingProject = true;
+	app.audio = { async load() {}, duration: 120 };
+	app.decodeBackground = async () => {};
+	app.autosave = { markManualSave() {} };
+	app.rememberOpenAfterSave = () => {};
+	app.toast = { show() {}, error: key => assert.fail(key) };
+	app.installProject([
+		{ id: "easy", file: "easy.json", model: ChartModel.createDefault() },
+		{ id: "hard", file: "hard.json", model: ChartModel.createDefault({ music: "other.ogg", image: "other.png" }) },
+	]);
+	const editor = app.model.editor;
+	editor.visibleRangeBeginning = 35.5;
+	editor.visibleRangeEnd = 39;
+	const music = await app.files.fileFromLocalPath(path.join(directory, "song.ogg"));
+	const image = await app.files.fileFromLocalPath(path.join(directory, "art.png"));
+
+	await app.loadMusic(music);
+	assert.equal(app.projectDirty, false);
+	assert.equal(app.dirty, true);
+	assert.equal(app.model.music, "song.ogg");
+	assert.deepEqual([editor.visibleRangeBeginning, editor.visibleRangeEnd], [35.5, 39]);
+	await app.loadBackground(image);
+	assert.equal(app.projectDirty, false);
+	assert.equal(app.model.image, "art.png");
+	assert.equal(app.history.current.image, "art.png");
+	assert.equal(app.difficulties[1].history.current.music, "other.ogg");
+	assert.equal(app.difficulties[1].history.current.image, "other.png");
+	await app.saveChart();
+	assert.equal(app.dirty, false);
+
+	await app.loadMusic(music);
+	await app.loadBackground(image);
+	assert.equal(app.dirty, false);
+	await app.loadMusic(await app.files.fileFromLocalPath(path.join(root, "song.ogg")));
+	assert.equal(app.model.music, "song-2.ogg");
+	assert.equal(await readFile(path.join(directory, "song.ogg"), "utf8"), "existing music");
+	assert.equal(app.projectDirty, true);
+	await app.loadBackground(image);
+	assert.equal(app.projectDirty, true);
+	assert.deepEqual([editor.visibleRangeBeginning, editor.visibleRangeEnd], [35.5, 39]);
+});

@@ -152,12 +152,11 @@ test("help and inspector Enter apply the focused field", async () => {
 });
 
 test("documentation and independent macro code are linked", async () => {
-	const [manual, macroPage, macroCode, labels, workflows] = await Promise.all([
+	const [manual, macroPage, macroCode, labels] = await Promise.all([
 		readManual(),
 		readFile(new URL("../macros.html", import.meta.url), "utf8"),
 		readFile(new URL("../js/macro/macros.js", import.meta.url), "utf8"),
 		readFile(new URL("../javascript.html", import.meta.url), "utf8"),
-		readFile(new URL("../js/app/app-open-save.js", import.meta.url), "utf8"),
 	]);
 	assert.match(manual, /Play in reverse/);
 	assert.match(manual, /宏|Macros interface/);
@@ -167,5 +166,4 @@ test("documentation and independent macro code are linked", async () => {
 	assert.match(macroPage, /F8/);
 	assert.match(labels, /href="js\/macro\/macros\.js"/);
 	assert.match(labels, /Monaco Editor/);
-	assert.match(workflows, /if \(record\) \{\s*this\.model\.editor\.visibleRangeBeginning/);
 });

@@ -353,9 +353,15 @@ export class FileManager {
 	}
 
 	async copyAssetIntoProject(file, fallback, existingReference = "") {
+		const asset = await this.ensureProjectAsset(file, fallback, existingReference);
+		return asset.filename;
+	}
+
+	// A chart can reference an existing project file without adding a new asset.
+	async ensureProjectAsset(file, fallback, existingReference = "") {
 		const directory = this.currentProjectDirectory();
 		if (!directory || !file) {
-			return "";
+			return { filename: "", copied: false };
 		}
 		const existingName = String(existingReference || "");
 		if (
@@ -363,14 +369,14 @@ export class FileManager {
 			sanitizeFilename(existingName, fallback) === existingName &&
 			(await directoryFileExists(directory, existingName))
 		) {
-			return existingName;
+			return { filename: existingName, copied: false };
 		}
 		const preferred = sanitizeFilename(file.name, fallback);
 		let filename = preferred;
 		let suffix = 2;
 		while (await directoryFileExists(directory, filename)) {
 			if (this.#isSameDirectoryFile(directory, filename, file)) {
-				break;
+				return { filename, copied: false };
 			}
 			const dot = preferred.lastIndexOf(".");
 			const stem = dot > 0 ? preferred.slice(0, dot) : preferred;
@@ -378,7 +384,7 @@ export class FileManager {
 			filename = `${stem}-${suffix++}${extensionPart}`;
 		}
 		await this.#writeDirectoryFile(directory, filename, file);
-		return filename;
+		return { filename, copied: true };
 	}
 
 	async openProject(options = {}) {

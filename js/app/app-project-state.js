@@ -1,6 +1,5 @@
-// Project-level state that every difficulty shares: the artist metadata and the media
-// paths, mirrored across all charts and across their history stacks. Chart titles stay
-// per-chart. Split out of app-core.js so this mirroring is described in one place.
+// The artist is shared across difficulties. Titles and media paths belong to
+// each chart, with the active chart's media mirrored in the runtime state.
 
 export const withProjectState = Base =>
 	class extends Base {
@@ -13,9 +12,6 @@ export const withProjectState = Base =>
 			};
 		}
 
-		// Shared fields live on the project, so the active chart pushes them onto every
-		// difficulty (and onto itself, since it may have just been swapped in). Titles are
-		// per-chart and are not mirrored here.
 		syncProjectSharedFields() {
 			for (const entry of this.difficulties) {
 				entry.model.metadata.artist = this.projectArtist;
@@ -30,9 +26,9 @@ export const withProjectState = Base =>
 		syncProjectHistorySharedFields(options = {}) {
 			const excludeDifficultyId = options.excludeDifficultyId ?? null;
 			const metadata = options.metadata !== false;
-			const media = options.media !== false;
 			for (const entry of this.difficulties) {
-				if (entry.id === excludeDifficultyId) {
+				const media = options.media !== false && entry.id === this.activeDifficultyId;
+				if (entry.id === excludeDifficultyId || (!metadata && !media)) {
 					continue;
 				}
 				entry.history.transformStates(state => {
